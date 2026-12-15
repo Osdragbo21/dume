@@ -1,15 +1,31 @@
 import { m } from 'framer-motion';
-import { Bookmark, ChevronLeft, ChevronRight, Play } from 'lucide-react';
+import { Bookmark, Check, ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { CategoryBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { fadeIn } from '@/lib/motion';
-import type { PreviewHeroSlide } from '@/lib/previewData';
+import type { MediaCategory } from '@/types/media';
+
+export interface HeroSpotlightSlide {
+  id: string;
+  category: MediaCategory;
+  eyebrow: string;
+  title: string;
+  meta: string;
+  synopsis: string;
+  ctaLabel: string;
+  ctaTo: string;
+  imageUrl?: string | null;
+  artStyle?: string;
+  isInLibrary?: boolean;
+  libraryStatusLabel?: string;
+  onAddToLibrary?: () => void;
+}
 
 export interface HeroSpotlightProps {
-  slides: readonly PreviewHeroSlide[];
+  slides: readonly HeroSpotlightSlide[];
   className?: string;
 }
 
@@ -28,7 +44,8 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
     return null;
   }
 
-  const isSaved = Boolean(savedIds[slide.id]);
+  const isControlled = slide.onAddToLibrary !== undefined || slide.isInLibrary !== undefined;
+  const isSaved = isControlled ? Boolean(slide.isInLibrary) : Boolean(savedIds[slide.id]);
 
   const handlePrev = (): void => {
     setActiveIndex((prev) => (prev - 1 + slides.length) % slides.length);
@@ -38,7 +55,13 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
     setActiveIndex((prev) => (prev + 1) % slides.length);
   };
 
-  const toggleSave = (): void => {
+  const handleSecondaryAction = (): void => {
+    if (slide.onAddToLibrary) {
+      if (!isSaved) {
+        slide.onAddToLibrary();
+      }
+      return;
+    }
     setSavedIds((prev) => ({ ...prev, [slide.id]: !prev[slide.id] }));
   };
 
@@ -50,16 +73,24 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
         className,
       )}
     >
-      {/* Fondo artístico con transición sutil */}
+      {/* Fondo artístico o portada real con transición sutil */}
       <m.div
         key={slide.id}
         variants={fadeIn}
         initial="hidden"
         animate="visible"
         aria-hidden="true"
-        className="absolute inset-0"
-        style={{ background: slide.artStyle }}
-      />
+        className="absolute inset-0 overflow-hidden bg-surface"
+        style={!slide.imageUrl && slide.artStyle ? { background: slide.artStyle } : undefined}
+      >
+        {slide.imageUrl ? (
+          <img
+            src={slide.imageUrl}
+            alt=""
+            className="h-full w-full scale-105 object-cover object-top opacity-45"
+          />
+        ) : null}
+      </m.div>
 
       {/* Brillo ambiental cristalino y scrims de contraste */}
       <div
@@ -134,17 +165,31 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
               size="lg"
               variant={isSaved ? 'primary' : 'secondary'}
               aria-pressed={isSaved}
-              aria-label={isSaved ? 'Quitar de mi lista' : 'Guardar en mi lista'}
-              leftIcon={<Bookmark className={cn('size-4', isSaved && 'fill-current')} aria-hidden="true" />}
-              onClick={toggleSave}
+              aria-label={
+                isSaved
+                  ? (slide.libraryStatusLabel ?? 'En tu biblioteca')
+                  : `Añadir ${slide.title} a mi biblioteca`
+              }
+              leftIcon={
+                isSaved ? (
+                  <Check className="size-4" aria-hidden="true" />
+                ) : (
+                  <Bookmark className="size-4" aria-hidden="true" />
+                )
+              }
+              onClick={handleSecondaryAction}
             >
-              {isSaved ? 'En tu lista' : 'Añadir a lista'}
+              {isSaved ? (slide.libraryStatusLabel ?? 'En tu lista') : 'Añadir a biblioteca'}
             </Button>
           </div>
 
           {/* Indicadores de diapositiva */}
           {slides.length > 1 ? (
-            <div className="flex items-center gap-2 pt-3" role="tablist" aria-label="Elegir destacado">
+            <div
+              className="flex items-center gap-2 pt-3"
+              role="tablist"
+              aria-label="Elegir destacado"
+            >
               {slides.map((item, idx) => {
                 const selected = idx === safeIndex;
                 return (

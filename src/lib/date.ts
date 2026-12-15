@@ -20,3 +20,25 @@ export function formatAiringCountdown(airingAtSeconds: number, nowMs = Date.now(
   }
   return `En ${Math.max(1, minutes)}m`;
 }
+
+/**
+ * Checks whether a Unix timestamp (seconds) falls on today's date in the user's local timezone.
+ */
+export function isTimestampTodayLocal(airingAtSeconds: number, now = new Date()): boolean {
+  const target = new Date(airingAtSeconds * 1000);
+  return (
+    target.getFullYear() === now.getFullYear() &&
+    target.getMonth() === now.getMonth() &&
+    target.getDate() === now.getDate()
+  );
+}
+
+/**
+ * Formats a Unix timestamp (seconds) as local 24h time (e.g. "14:30").
+ */
+export function formatLocalTime(airingAtSeconds: number): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(airingAtSeconds * 1000));
+}

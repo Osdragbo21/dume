@@ -51,6 +51,7 @@ export interface LibraryState {
     payload: BackupPayload,
     options?: ImportBackupOptions,
   ) => Promise<ImportBackupResult>;
+  syncMediaSnapshots: (summaries: MediaSummary[]) => Promise<number>;
   clearError: () => void;
 }
 
@@ -104,6 +105,25 @@ function mergeWatchedEpisodes(
 
 function toErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function hasSnapshotChanged(entry: LibraryEntry, next: MediaSummary): boolean {
+  const prev = entry.snapshot;
+  return (
+    (next.malId !== null && entry.malId !== next.malId) ||
+    prev.malId !== next.malId ||
+    prev.releaseStatus !== next.releaseStatus ||
+    prev.totalEpisodes !== next.totalEpisodes ||
+    prev.totalChapters !== next.totalChapters ||
+    prev.averageScore !== next.averageScore ||
+    prev.coverImage.large !== next.coverImage.large ||
+    prev.coverImage.extraLarge !== next.coverImage.extraLarge ||
+    prev.titles.romaji !== next.titles.romaji ||
+    prev.titles.english !== next.titles.english ||
+    prev.titles.native !== next.titles.native ||
+    prev.nextAiring?.episode !== next.nextAiring?.episode ||
+    prev.nextAiring?.airingAt !== next.nextAiring?.airingAt
+  );
 }
 
 export const useLibraryStore = create<LibraryState>()((set, get) => {
@@ -372,6 +392,48 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         error: null,
       });
       return result;
+    },
+
+    syncMediaSnapshots: async (summaries) => {
+      if (summaries.length === 0) {
+        return 0;
+      }
+
+      const currentEntries = get().entries;
+      const summaryByKey = new Map(summaries.map((summary) => [summary.key, summary]));
+      const summaryByAnilistId = new Map(summaries.map((summary) => [summary.anilistId, summary]));
+
+      const changedEntries: LibraryEntry[] = [];
+      for (const entry of Object.values(currentEntries)) {
+        const matched =
+          summaryByKey.get(entry.id) ?? summaryByAnilistId.get(entry.anilistId) ?? null;
+        if (!matched || !hasSnapshotChanged(entry, matched)) {
+          continue;
+        }
+
+        changedEntries.push({
+          ...entry,
+          malId: matched.malId ?? entry.malId,
+          snapshot: matched,
+        });
+      }
+
+      if (changedEntries.length === 0) {
+        return 0;
+      }
+
+      const persisted = await activeRepository.bulkUpsert(changedEntries);
+      set((state) => {
+        const nextEntries = { ...state.entries };
+        for (const item of persisted) {
+          if (nextEntries[item.id]) {
+            nextEntries[item.id] = item;
+          }
+        }
+        return { entries: nextEntries };
+      });
+
+      return persisted.length;
     },
 
     clearError: () => set({ error: null }),

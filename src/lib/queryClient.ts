@@ -20,6 +20,7 @@ export const STALE_TIMES = {
   RECOMMENDATIONS: 1000 * 60 * 60 * 24,
   NEWS: 1000 * 60 * 60 * 3,
   SCHEDULE: 1000 * 60 * 30,
+  LIBRARY_BATCH_SYNC: 1000 * 60 * 45,
   SEARCH: 1000 * 60 * 10,
 } as const;
 
@@ -40,7 +41,6 @@ export const mediaQueryKeys = {
   all: ['media'] as const,
   discover: (params: Omit<MediaSearchParams, 'page'> = {}) =>
     ['media', 'discover', params] as const,
-  discover: (params: Omit<MediaSearchParams, 'page'> = {}) => ['media', 'discover', params] as const,
   search: (params: MediaSearchParams = {}) => ['media', 'search', params] as const,
   trending: (params: TrendingMediaParams = {}) => ['media', 'trending', params] as const,
   detail: (anilistId: number) => ['media', 'detail', anilistId] as const,

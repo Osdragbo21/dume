@@ -3,9 +3,33 @@ import { LazyMotion, domAnimation } from 'framer-motion';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { TopNavbar } from '@/components/layout/TopNavbar';
-import { HERO_SLIDES } from '@/lib/previewData';
 import { EpisodeCard } from './EpisodeCard';
-import { HeroSpotlight } from './HeroSpotlight';
+import { HeroSpotlight, type HeroSpotlightSlide } from './HeroSpotlight';
+
+const TEST_HERO_SLIDES: readonly HeroSpotlightSlide[] = [
+  {
+    id: 'slide-1',
+    category: 'ANIME',
+    eyebrow: 'Destacado de temporada',
+    title: 'Sousou no Frieren',
+    meta: 'TV · 28 episodios · 91%',
+    synopsis: 'Aventura fantástica tras derrotar al Rey Demonio.',
+    ctaLabel: 'Ver ficha',
+    ctaTo: '/detalle/anime/154587',
+    artStyle: 'linear-gradient(135deg, #071117, #0e3a52)',
+  },
+  {
+    id: 'slide-2',
+    category: 'DONGHUA',
+    eyebrow: 'Tendencia global',
+    title: 'Shiguang Dailiren',
+    meta: 'ONA · 12 episodios · 87%',
+    synopsis: 'Viajes a través de fotografías en el estudio Time Photo.',
+    ctaLabel: 'Ver ficha',
+    ctaTo: '/detalle/donghua/126403',
+    artStyle: 'linear-gradient(135deg, #071117, #0b4a42)',
+  },
+];
 
 function renderWithRouter(ui: React.ReactElement) {
   return render(
@@ -26,12 +50,12 @@ describe('Streaming/Catalog components', () => {
   });
 
   it('renders HeroSpotlight and cycles slides when clicking Siguiente diapositiva', () => {
-    renderWithRouter(<HeroSpotlight slides={HERO_SLIDES} />);
+    renderWithRouter(<HeroSpotlight slides={TEST_HERO_SLIDES} />);
 
-    expect(screen.getByRole('heading', { name: HERO_SLIDES[0]?.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: TEST_HERO_SLIDES[0]?.title })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente diapositiva' }));
-    expect(screen.getByRole('heading', { name: HERO_SLIDES[1]?.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: TEST_HERO_SLIDES[1]?.title })).toBeInTheDocument();
   });
 
   it('protects episode synopsis with anti-spoilers and reveals it on explicit click', () => {

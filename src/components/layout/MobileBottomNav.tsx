@@ -76,9 +76,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Navegación inferior"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-overlay backdrop-blur-lg lg:hidden pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-overlay backdrop-blur-lg lg:hidden pb-[max(0.375rem,env(safe-area-inset-bottom))]"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1">
+      <div className="mx-auto grid max-w-xl grid-cols-5 gap-0.5 px-1 pt-1.5 pb-1">
         {MOBILE_PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
           return (
@@ -88,7 +88,7 @@ export function MobileBottomNav() {
               end={item.to === '/'}
               className={({ isActive }) =>
                 cn(
-                  'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors',
+                  'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[10px] sm:text-[11px] font-medium leading-tight transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                   isActive ? 'text-accent' : 'text-ink-secondary hover:text-ink',
                 )
@@ -97,10 +97,12 @@ export function MobileBottomNav() {
               {({ isActive }) => (
                 <>
                   <Icon
-                    className={cn('size-5 transition-transform', isActive && 'scale-105')}
+                    className={cn('size-5 shrink-0 transition-transform', isActive && 'scale-105')}
                     aria-hidden="true"
                   />
-                  <span className="truncate max-w-full">{item.shortLabel}</span>
+                  <span className="whitespace-nowrap text-center leading-none">
+                    {item.shortLabel}
+                  </span>
                 </>
               )}
             </NavLink>

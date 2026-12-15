@@ -1,158 +1,232 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { ContinueCard } from '@/components/media/ContinueCard';
-import { EpisodeCard } from '@/components/media/EpisodeCard';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { HeroSpotlight } from '@/components/media/HeroSpotlight';
 import { MediaCarousel } from '@/components/media/MediaCarousel';
 import { PosterCard } from '@/components/media/PosterCard';
-import { SplitMediaCard } from '@/components/media/SplitMediaCard';
-import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { MediaCardSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { Toast, type ToastMessage } from '@/components/ui/Toast';
+import { QuickAddControl } from '@/features/discover/QuickAddControl';
+import { useDiscoverMedia } from '@/hooks/useDiscoverMedia';
 import {
-  HERO_SLIDES,
-  PREVIEW_CONTINUE_ITEMS,
-  PREVIEW_EPISODES,
-  PREVIEW_SEASONAL_SPLIT,
-  PREVIEW_TRENDING,
-} from '@/lib/previewData';
+  formatMediaFormat,
+  formatReleaseStatus,
+  formatTrackStatus,
+  getMediaDetailPath,
+  getPreferredTitle,
+} from '@/lib/media';
+import { RateLimitError } from '@/services/api/rateLimiter';
+import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import type { LibraryEntry, TrackStatus } from '@/types/library';
+import type { MediaSummary } from '@/types/media';
+import { DashboardContinueSection } from './DashboardContinueSection';
+import { DashboardTodayReleases } from './DashboardTodayReleases';
+import {
+  buildHeroSlides,
+  selectActiveEntries,
+  selectTodayLibraryReleases,
+} from './dashboardHelpers';
 
 export default function DashboardPage() {
-  const navigate = useNavigate();
-  const hideEpisodeSpoilers = usePreferencesStore((state) => state.hideEpisodeSpoilers);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Estado local temporal de demostración (sin persistencia; se reemplaza en Hito 4)
-  const [progressOffsets, setProgressOffsets] = useState<Record<string, number>>({});
-  const [episodeProgress, setEpisodeProgress] = useState(2);
+  const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
+  const entriesMap = useLibraryStore((state) => state.entries);
+  const incrementProgress = useLibraryStore((state) => state.incrementProgress);
+  const restoreEntry = useLibraryStore((state) => state.restoreEntry);
+  const upsertMediaEntry = useLibraryStore((state) => state.upsertMediaEntry);
+  const removeEntry = useLibraryStore((state) => state.removeEntry);
 
-  const handleIncrementContinue = (id: string, base: number, total: number): void => {
-    setProgressOffsets((prev) => {
-      const current = prev[id] ?? base;
-      const next = Math.min(total, current + 1);
-      return { ...prev, [id]: next };
-    });
-  };
+  const {
+    items: trendingItems,
+    isLoading: isTrendingLoading,
+    isError: isTrendingError,
+    error: trendingError,
+    refetch: refetchTrending,
+  } = useDiscoverMedia({
+    category: 'ALL',
+    sort: 'TRENDING_DESC',
+    perPage: 16,
+  });
+
+  const activeEntries = useMemo(() => selectActiveEntries(entriesMap), [entriesMap]);
+  const todayReleases = useMemo(() => selectTodayLibraryReleases(entriesMap), [entriesMap]);
+
+  const handleQuickAdd = useCallback(
+    async (
+      media: MediaSummary,
+      status: Extract<TrackStatus, 'ACTIVE' | 'PLANNED'>,
+      title: string,
+    ) => {
+      await upsertMediaEntry({ media, status });
+      const statusLabel = formatTrackStatus(status, media.category);
+      setToast({
+        id: `dash-add-${media.key}-${Date.now()}`,
+        message: `«${title}» añadido como ${statusLabel}`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void removeEntry(media.key);
+        },
+      });
+    },
+    [upsertMediaEntry, removeEntry],
+  );
+
+  const handleIncrement = useCallback(
+    async (entry: LibraryEntry, title: string) => {
+      const result = await incrementProgress(entry.id);
+      if (!result) {
+        return;
+      }
+
+      const prefix = entry.category === 'MANGA' ? 'Cap.' : 'Ep.';
+      setToast({
+        id: `dash-inc-${entry.id}-${Date.now()}`,
+        message: result.autoCompleted
+          ? `¡Completaste «${title}» (${prefix} ${result.updated.progress})!`
+          : `«${title}» actualizado a ${prefix} ${result.updated.progress}`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void restoreEntry(result.previous);
+        },
+      });
+    },
+    [incrementProgress, restoreEntry],
+  );
+
+  const heroSlides = useMemo(
+    () =>
+      buildHeroSlides(trendingItems, entriesMap, titleLanguage, (media, title) => {
+        void handleQuickAdd(media, 'ACTIVE', title);
+      }),
+    [trendingItems, entriesMap, titleLanguage, handleQuickAdd],
+  );
 
   return (
     <div className="space-y-12">
-      <HeroSpotlight slides={HERO_SLIDES} />
+      {isTrendingLoading ? (
+        <div aria-label="Cargando destacados" className="w-full">
+          <Skeleton rounded="sm" className="min-h-[58vh] w-full rounded-none lg:min-h-[70vh]" />
+        </div>
+      ) : heroSlides.length > 0 ? (
+        <HeroSpotlight slides={heroSlides} />
+      ) : (
+        <section className="mx-auto w-full max-w-[1400px] px-4 pt-6 sm:px-6 lg:px-8 lg:pt-24">
+          <EmptyState
+            icon={<AlertTriangle className="size-6" aria-hidden="true" />}
+            title="No pudimos cargar los destacados"
+            description={
+              trendingError instanceof RateLimitError
+                ? 'AniList está en pausa temporal por límite de peticiones.'
+                : 'Explora tu biblioteca local o vuelve a intentarlo.'
+            }
+            actionLabel="Reintentar"
+            onAction={() => {
+              void refetchTrending();
+            }}
+          />
+        </section>
+      )}
 
       <div className="mx-auto w-full max-w-[1400px] space-y-12 px-4 sm:px-6 lg:px-8">
-        <MediaCarousel
-          title="Seguir viendo y leyendo"
-          subtitle="Retoma tu progreso en un toque con actualización optimista (+1)."
-          viewAllTo="/biblioteca"
-          viewAllLabel="Mi biblioteca"
-        >
-          {PREVIEW_CONTINUE_ITEMS.map((item) => {
-            const current = progressOffsets[item.id] ?? item.currentProgress;
-            const remaining = Math.max(0, item.totalCount - current);
-            const prefix = item.category === 'MANGA' ? 'Cap.' : 'E';
+        <DashboardContinueSection
+          activeEntries={activeEntries}
+          titleLanguage={titleLanguage}
+          onIncrement={(entry, title) => {
+            void handleIncrement(entry, title);
+          }}
+        />
 
-            return (
-              <ContinueCard
-                key={item.id}
-                category={item.category}
-                seriesTitle={item.seriesTitle}
-                episodeLabel={`${prefix}${current}`}
-                episodeTitle={item.episodeTitle}
-                currentProgress={current}
-                totalCount={item.totalCount}
-                remainingText={
-                  remaining === 0 ? 'Completado' : `${remaining} ${item.unitLabel} restantes`
-                }
-                artStyle={item.artStyle}
-                onIncrement={() =>
-                  handleIncrementContinue(item.id, item.currentProgress, item.totalCount)
-                }
-              />
-            );
-          })}
-        </MediaCarousel>
-
-        <MediaCarousel
-          title="Tendencias"
-          subtitle="Anime, Donghua y Manga destacados del catálogo."
-          viewAllTo="/descubrir"
-          viewAllLabel="Ver todo"
-        >
-          {PREVIEW_TRENDING.map((item) => (
-            <PosterCard
-              key={item.id}
-              category={item.category}
-              title={item.title}
-              subtitle={item.subtitle}
-              score={item.score}
-              artStyle={item.artStyle}
-              onClick={() => navigate('/descubrir')}
-            />
-          ))}
-        </MediaCarousel>
-
-        <MediaCarousel
-          title="Popular esta temporada"
-          subtitle="Tarjetas divididas con cuenta regresiva, estudio y géneros."
-          viewAllTo="/estrenos"
-          viewAllLabel="Calendario"
-        >
-          {PREVIEW_SEASONAL_SPLIT.map((item) => (
-            <SplitMediaCard
-              key={item.id}
-              className="w-[330px] sm:w-[390px]"
-              category={item.category}
-              title={item.title}
-              studio={item.studio}
-              airingLabel={item.airingLabel}
-              countdown={item.countdown}
-              sourceLabel={item.sourceLabel}
-              score={item.score}
-              rank={item.rank}
-              synopsis={item.synopsis}
-              genres={item.genres}
-              artStyle={item.artStyle}
-              onQuickAdd={() => navigate('/biblioteca')}
-            />
-          ))}
-        </MediaCarousel>
+        <DashboardTodayReleases
+          todayReleases={todayReleases}
+          titleLanguage={titleLanguage}
+          onQuickIncrement={(entry, title) => {
+            void handleIncrement(entry, title);
+          }}
+        />
 
         <section className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                  Episodios interactivos
-                </h2>
-                <Badge variant={hideEpisodeSpoilers ? 'jade' : 'default'}>
-                  {hideEpisodeSpoilers
-                    ? `Anti-spoilers activo (progreso E${episodeProgress})`
-                    : 'Spoilers visibles'}
-                </Badge>
+          {isTrendingLoading ? (
+            <div className="space-y-4">
+              <h2 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                Tendencias esta temporada
+              </h2>
+              <div
+                aria-label="Cargando tendencias"
+                className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6"
+              >
+                {Array.from({ length: 6 }, (_, idx) => (
+                  <MediaCardSkeleton key={idx} />
+                ))}
               </div>
-              <p className="text-xs text-ink-secondary sm:text-sm">
-                Pasa el cursor o abre un episodio en móvil para ver su sinopsis protegida contra spoilers.
-              </p>
             </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {PREVIEW_EPISODES.map((ep) => (
-              <EpisodeCard
-                key={ep.number}
-                number={ep.number}
-                seriesTitle={ep.seriesTitle}
-                title={ep.title}
-                airedAt={ep.airedAt}
-                duration={ep.duration}
-                synopsis={ep.synopsis}
-                isFiller={ep.isFiller}
-                userProgress={episodeProgress}
-                hideEpisodeSpoilers={hideEpisodeSpoilers}
-                artStyle={ep.artStyle}
-                onMarkWatched={(num) => setEpisodeProgress(num)}
-              />
-            ))}
-          </div>
+          ) : isTrendingError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-danger/35 bg-surface p-5 sm:flex-row sm:items-center"
+            >
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-ink">
+                  {trendingError instanceof RateLimitError
+                    ? 'Pausa temporal por límite de AniList'
+                    : 'No se pudieron cargar las tendencias'}
+                </p>
+                <p className="text-xs text-ink-secondary">
+                  Puedes seguir gestionando tu biblioteca local o reintentar en unos segundos.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+                onClick={() => {
+                  void refetchTrending();
+                }}
+              >
+                Reintentar
+              </Button>
+            </div>
+          ) : (
+            <MediaCarousel
+              title="Tendencias esta temporada"
+              subtitle="Anime, Donghua y Manga destacados en tiempo real desde AniList."
+              viewAllTo="/descubrir"
+              viewAllLabel="Ver todo"
+            >
+              {trendingItems.map((item) => {
+                const title = getPreferredTitle(item.titles, titleLanguage);
+                return (
+                  <PosterCard
+                    key={item.key}
+                    category={item.category}
+                    title={title}
+                    subtitle={`${formatMediaFormat(item.format)} · ${formatReleaseStatus(item.releaseStatus)}`}
+                    score={item.averageScore}
+                    imageUrl={item.coverImage.extraLarge || item.coverImage.large}
+                    to={getMediaDetailPath(item.category, item.anilistId)}
+                    footerSlot={
+                      <QuickAddControl
+                        media={item}
+                        title={title}
+                        compact
+                        onQuickAdd={(media, status, label) => {
+                          void handleQuickAdd(media, status, label);
+                        }}
+                      />
+                    }
+                  />
+                );
+              })}
+            </MediaCarousel>
+          )}
         </section>
       </div>
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
