@@ -1,10 +1,11 @@
-import type { MediaSummary } from './media';
+import type { MediaSummary, StreamingLink } from './media';
 
 export interface AiringScheduleItem {
   scheduleId: number;
   episode: number;
   airingAt: number;
   media: MediaSummary;
+  streamingLinks?: StreamingLink[];
 }
 
 export interface WeeklyScheduleParams {

@@ -154,7 +154,9 @@ export const AniListAiringScheduleSchema = z.object({
   id: z.number().int(),
   episode: z.number().int(),
   airingAt: z.number().int(),
-  media: AniListMediaSummarySchema,
+  media: AniListMediaSummarySchema.extend({
+    externalLinks: z.array(AniListExternalLinkSchema.nullable()).nullish(),
+  }),
 });
 
 type RawMediaSummary = z.infer<typeof AniListMediaSummarySchema>;
@@ -327,6 +329,7 @@ function buildMediaSummaryFromParsed(parsed: RawMediaSummary): MediaSummary {
 
 function mapExternalLinks(
   rawLinks: Array<z.infer<typeof AniListExternalLinkSchema> | null> | null | undefined,
+  options: { streamingOnly?: boolean } = {},
 ): StreamingLink[] {
   if (!rawLinks || rawLinks.length === 0) {
     return [];
@@ -348,7 +351,7 @@ function mapExternalLinks(
 
     const linkType = link.type?.trim().toUpperCase();
     const isStreamingType = linkType === 'STREAMING';
-    const isOfficialPlatform = isRecognizedOfficialPlatform(site);
+    const isOfficialPlatform = options.streamingOnly ? false : isRecognizedOfficialPlatform(site);
     if (!isStreamingType && !isOfficialPlatform) {
       continue;
     }
@@ -475,11 +478,14 @@ export function mapAniListMediaItem(raw: unknown): MediaItem {
 
 export function mapAniListAiringSchedule(raw: unknown): AiringScheduleItem {
   const parsed = AniListAiringScheduleSchema.parse(raw);
+  const streamingLinks = mapExternalLinks(parsed.media.externalLinks, { streamingOnly: true });
+
   return {
     scheduleId: parsed.id,
     episode: parsed.episode,
     airingAt: parsed.airingAt,
     media: buildMediaSummaryFromParsed(parsed.media),
+    ...(streamingLinks.length > 0 ? { streamingLinks } : {}),
   };
 }
 

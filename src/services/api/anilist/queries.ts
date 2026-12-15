@@ -166,6 +166,13 @@ export const WEEKLY_SCHEDULE_QUERY = /* GraphQL */ `
         airingAt
         media {
           ...MediaSummaryFragment
+          externalLinks {
+            site
+            url
+            icon
+            color
+            type
+          }
         }
       }
     }

@@ -324,6 +324,44 @@ describe('AniList mapper', () => {
       expect(schedule.airingAt).toBe(1700123456);
       expect(schedule.media.key).toBe('DONGHUA:910');
       expect(schedule.media.category).toBe('DONGHUA');
+      expect(schedule.streamingLinks).toBeUndefined();
+    });
+
+    it('incluye solo enlaces type === STREAMING al mapear airingSchedule', () => {
+      const schedule = mapAniListAiringSchedule({
+        id: 55002,
+        episode: 3,
+        airingAt: 1700123456,
+        media: {
+          ...createBaseMediaPayload({ id: 911, type: 'ANIME', countryOfOrigin: 'JP' }),
+          externalLinks: [
+            {
+              site: 'Crunchyroll',
+              url: 'https://www.crunchyroll.com/series/911',
+              icon: null,
+              color: '#f47521',
+              type: 'STREAMING',
+            },
+            {
+              site: 'Official Site',
+              url: 'https://example.com',
+              icon: null,
+              color: null,
+              type: 'INFO',
+            },
+            {
+              site: 'Twitter',
+              url: 'https://twitter.com/anime',
+              icon: null,
+              color: null,
+              type: 'SOCIAL',
+            },
+          ],
+        },
+      });
+
+      expect(schedule.streamingLinks).toHaveLength(1);
+      expect(schedule.streamingLinks?.[0]?.site).toBe('Crunchyroll');
     });
   });
 
