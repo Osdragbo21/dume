@@ -6,3 +6,11 @@ export interface AiringScheduleItem {
   airingAt: number;
   media: MediaSummary;
 }
+
+export interface WeeklyScheduleParams {
+  startTimestamp: number;
+  endTimestamp: number;
+  page?: number;
+  perPage?: number;
+  mediaIds?: number[];
+}

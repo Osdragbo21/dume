@@ -1,0 +1,506 @@
+import { z } from 'zod';
+import type { EpisodeSummary } from '@/types/episode';
+import type {
+  MediaCategory,
+  MediaFormat,
+  MediaItem,
+  MediaPageInfo,
+  MediaRelation,
+  MediaReleaseStatus,
+  MediaSeason,
+  MediaStreamingEpisode,
+  MediaSummary,
+  StreamingLink,
+} from '@/types/media';
+import type { AiringScheduleItem } from '@/types/schedule';
+
+const VALID_MEDIA_FORMATS: ReadonlySet<MediaFormat> = new Set([
+  'TV',
+  'TV_SHORT',
+  'MOVIE',
+  'OVA',
+  'ONA',
+  'SPECIAL',
+  'MANGA',
+  'ONE_SHOT',
+  'NOVEL',
+  'UNKNOWN',
+]);
+
+const VALID_RELEASE_STATUSES: ReadonlySet<MediaReleaseStatus> = new Set([
+  'RELEASING',
+  'FINISHED',
+  'NOT_YET_RELEASED',
+  'CANCELLED',
+  'HIATUS',
+]);
+
+const VALID_SEASONS: ReadonlySet<MediaSeason> = new Set(['WINTER', 'SPRING', 'SUMMER', 'FALL']);
+
+const RECOGNIZED_OFFICIAL_PLATFORMS = [
+  'manga plus',
+  'viz',
+  'viz media',
+  'k manga',
+  'shonen jump',
+  'webtoon',
+  'tapas',
+  'crunchyroll',
+  'netflix',
+  'prime video',
+  'amazon prime video',
+  'disney+',
+  'bilibili',
+  'hidive',
+  'youtube',
+] as const;
+
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  quot: '"',
+  '#39': "'",
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  nbsp: ' ',
+};
+
+const AniListTitleSchema = z.object({
+  romaji: z.string().nullish(),
+  english: z.string().nullish(),
+  native: z.string().nullish(),
+});
+
+const AniListCoverImageSchema = z.object({
+  large: z.string().nullish(),
+  extraLarge: z.string().nullish(),
+  color: z.string().nullish(),
+});
+
+const AniListNextAiringSchema = z.object({
+  episode: z.number().int(),
+  airingAt: z.number().int(),
+});
+
+export const AniListPageInfoSchema = z.object({
+  total: z.number().int().nullish(),
+  currentPage: z.number().int().nullish(),
+  lastPage: z.number().int().nullish(),
+  hasNextPage: z.boolean().nullish(),
+  perPage: z.number().int().nullish(),
+});
+
+export const AniListMediaSummarySchema = z.object({
+  id: z.number().int(),
+  idMal: z.number().int().nullish(),
+  type: z.string().nullish(),
+  countryOfOrigin: z.string().nullish(),
+  format: z.string().nullish(),
+  status: z.string().nullish(),
+  title: AniListTitleSchema.nullish(),
+  coverImage: AniListCoverImageSchema.nullish(),
+  genres: z.array(z.string().nullable()).nullish(),
+  averageScore: z.number().nullish(),
+  episodes: z.number().int().nullish(),
+  chapters: z.number().int().nullish(),
+  nextAiringEpisode: AniListNextAiringSchema.nullish(),
+});
+
+const AniListExternalLinkSchema = z.object({
+  site: z.string().nullish(),
+  url: z.string().nullish(),
+  icon: z.string().nullish(),
+  color: z.string().nullish(),
+  type: z.string().nullish(),
+});
+
+const AniListStreamingEpisodeSchema = z.object({
+  title: z.string().nullish(),
+  thumbnail: z.string().nullish(),
+  url: z.string().nullish(),
+  site: z.string().nullish(),
+});
+
+const AniListRelationEdgeSchema = z.object({
+  relationType: z.string().nullish(),
+  node: AniListMediaSummarySchema.nullish(),
+});
+
+const AniListRecommendationNodeSchema = z.object({
+  mediaRecommendation: AniListMediaSummarySchema.nullish(),
+});
+
+export const AniListMediaDetailSchema = AniListMediaSummarySchema.extend({
+  description: z.string().nullish(),
+  bannerImage: z.string().nullish(),
+  season: z.string().nullish(),
+  seasonYear: z.number().int().nullish(),
+  volumes: z.number().int().nullish(),
+  externalLinks: z.array(AniListExternalLinkSchema.nullable()).nullish(),
+  streamingEpisodes: z.array(AniListStreamingEpisodeSchema.nullable()).nullish(),
+  relations: z
+    .object({
+      edges: z.array(AniListRelationEdgeSchema.nullable()).nullish(),
+    })
+    .nullish(),
+  recommendations: z
+    .object({
+      nodes: z.array(AniListRecommendationNodeSchema.nullable()).nullish(),
+    })
+    .nullish(),
+});
+
+export const AniListAiringScheduleSchema = z.object({
+  id: z.number().int(),
+  episode: z.number().int(),
+  airingAt: z.number().int(),
+  media: AniListMediaSummarySchema,
+});
+
+type RawMediaSummary = z.infer<typeof AniListMediaSummarySchema>;
+
+export function resolveAniListCategory(
+  type: string | null | undefined,
+  countryOfOrigin: string | null | undefined,
+): MediaCategory {
+  const normalizedType = type?.trim().toUpperCase();
+  const normalizedCountry = countryOfOrigin?.trim().toUpperCase();
+
+  if (normalizedType === 'MANGA') {
+    return 'MANGA';
+  }
+  if (normalizedType === 'ANIME' && normalizedCountry === 'CN') {
+    return 'DONGHUA';
+  }
+  return 'ANIME';
+}
+
+export function buildMediaKey(category: MediaCategory, anilistId: number): string {
+  return `${category}:${anilistId}`;
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(
+    /&(amp|quot|#39|apos|lt|gt|nbsp|#\d+|#x[0-9a-fA-F]+);/g,
+    (fullMatch, entity: string) => {
+      const lower = entity.toLowerCase();
+      const named = NAMED_HTML_ENTITIES[lower];
+      if (named !== undefined) {
+        return named;
+      }
+
+      if (lower.startsWith('#x')) {
+        const codePoint = Number.parseInt(lower.slice(2), 16);
+        if (Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff) {
+          return String.fromCodePoint(codePoint);
+        }
+        return fullMatch;
+      }
+
+      if (lower.startsWith('#')) {
+        const codePoint = Number.parseInt(lower.slice(1), 10);
+        if (Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff) {
+          return String.fromCodePoint(codePoint);
+        }
+        return fullMatch;
+      }
+
+      return fullMatch;
+    },
+  );
+}
+
+export function sanitizeSynopsis(raw: string | null | undefined): string | null {
+  if (raw == null) {
+    return null;
+  }
+
+  let text = raw
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')
+    .replace(/<script\b[^>]*>[\s\S]*/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<[^>]+>/g, '');
+
+  text = decodeHtmlEntities(text);
+
+  text = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]*\n[ \t]*/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  return text.length > 0 ? text : null;
+}
+
+function mapMediaFormat(rawFormat: string | null | undefined): MediaFormat {
+  const normalized = rawFormat?.trim().toUpperCase() as MediaFormat | undefined;
+  if (normalized && VALID_MEDIA_FORMATS.has(normalized)) {
+    return normalized;
+  }
+  return 'UNKNOWN';
+}
+
+function mapReleaseStatus(rawStatus: string | null | undefined): MediaReleaseStatus {
+  const normalized = rawStatus?.trim().toUpperCase() as MediaReleaseStatus | undefined;
+  if (normalized && VALID_RELEASE_STATUSES.has(normalized)) {
+    return normalized;
+  }
+  return 'NOT_YET_RELEASED';
+}
+
+function mapSeason(rawSeason: string | null | undefined): MediaSeason | null {
+  const normalized = rawSeason?.trim().toUpperCase() as MediaSeason | undefined;
+  if (normalized && VALID_SEASONS.has(normalized)) {
+    return normalized;
+  }
+  return null;
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
+function normalizeUrlForDedup(url: string): string {
+  return url.trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function isRecognizedOfficialPlatform(site: string): boolean {
+  const normalizedSite = site.trim().toLowerCase();
+  return RECOGNIZED_OFFICIAL_PLATFORMS.some(
+    (platform) =>
+      normalizedSite === platform ||
+      normalizedSite.startsWith(`${platform} `) ||
+      normalizedSite.startsWith(`${platform}+`),
+  );
+}
+
+function buildMediaSummaryFromParsed(parsed: RawMediaSummary): MediaSummary {
+  const category = resolveAniListCategory(parsed.type, parsed.countryOfOrigin);
+  const romaji =
+    parsed.title?.romaji?.trim() ||
+    parsed.title?.english?.trim() ||
+    parsed.title?.native?.trim() ||
+    'Sin título';
+  const english = parsed.title?.english?.trim() || null;
+  const native = parsed.title?.native?.trim() || null;
+
+  const largeCover = parsed.coverImage?.large?.trim() || '';
+  const extraLargeCover = parsed.coverImage?.extraLarge?.trim() || largeCover;
+
+  const genres = (parsed.genres ?? []).filter(
+    (genre): genre is string => typeof genre === 'string' && genre.trim().length > 0,
+  );
+
+  return {
+    key: buildMediaKey(category, parsed.id),
+    anilistId: parsed.id,
+    malId: parsed.idMal ?? null,
+    category,
+    format: mapMediaFormat(parsed.format),
+    releaseStatus: mapReleaseStatus(parsed.status),
+    titles: {
+      romaji,
+      english,
+      native,
+    },
+    coverImage: {
+      large: largeCover || extraLargeCover,
+      extraLarge: extraLargeCover,
+      accentColor: parsed.coverImage?.color?.trim() || null,
+    },
+    genres,
+    averageScore: parsed.averageScore ?? null,
+    totalEpisodes: parsed.episodes ?? null,
+    totalChapters: parsed.chapters ?? null,
+    nextAiring: parsed.nextAiringEpisode
+      ? {
+          episode: parsed.nextAiringEpisode.episode,
+          airingAt: parsed.nextAiringEpisode.airingAt,
+        }
+      : null,
+  };
+}
+
+function mapExternalLinks(
+  rawLinks: Array<z.infer<typeof AniListExternalLinkSchema> | null> | null | undefined,
+): StreamingLink[] {
+  if (!rawLinks || rawLinks.length === 0) {
+    return [];
+  }
+
+  const seenUrls = new Set<string>();
+  const links: StreamingLink[] = [];
+
+  for (const link of rawLinks) {
+    if (!link) {
+      continue;
+    }
+
+    const site = link.site?.trim();
+    const url = link.url?.trim();
+    if (!site || !url || !isSafeHttpUrl(url)) {
+      continue;
+    }
+
+    const linkType = link.type?.trim().toUpperCase();
+    const isStreamingType = linkType === 'STREAMING';
+    const isOfficialPlatform = isRecognizedOfficialPlatform(site);
+    if (!isStreamingType && !isOfficialPlatform) {
+      continue;
+    }
+
+    const normalizedUrl = normalizeUrlForDedup(url);
+    if (seenUrls.has(normalizedUrl)) {
+      continue;
+    }
+    seenUrls.add(normalizedUrl);
+
+    links.push({
+      site,
+      url,
+      icon: link.icon?.trim() || null,
+      color: link.color?.trim() || null,
+      isOfficial: true,
+      source: 'ANILIST',
+    });
+  }
+
+  return links;
+}
+
+function mapStreamingEpisodes(
+  rawEpisodes: Array<z.infer<typeof AniListStreamingEpisodeSchema> | null> | null | undefined,
+): MediaStreamingEpisode[] {
+  if (!rawEpisodes || rawEpisodes.length === 0) {
+    return [];
+  }
+
+  const episodes: MediaStreamingEpisode[] = [];
+  for (const episode of rawEpisodes) {
+    if (!episode) {
+      continue;
+    }
+    const url = episode.url?.trim();
+    if (!url || !isSafeHttpUrl(url)) {
+      continue;
+    }
+    episodes.push({
+      title: episode.title?.trim() || 'Episodio',
+      thumbnail: episode.thumbnail?.trim() || null,
+      url,
+      site: episode.site?.trim() || 'Streaming',
+    });
+  }
+
+  return episodes;
+}
+
+function extractEpisodeNumber(title: string, fallbackNumber: number): number {
+  const labeledMatch = /\b(?:episode|episodio|ep\.?)\s*#?\s*(\d+)/i.exec(title);
+  if (labeledMatch?.[1]) {
+    const parsed = Number.parseInt(labeledMatch[1], 10);
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+
+  const leadingMatch = /^\s*#?(\d+)\s*(?:[-–:.]|$)/.exec(title);
+  if (leadingMatch?.[1]) {
+    const parsed = Number.parseInt(leadingMatch[1], 10);
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+
+  return fallbackNumber;
+}
+
+export function mapAniListPageInfo(raw: unknown): MediaPageInfo {
+  const parsed = AniListPageInfoSchema.parse(raw);
+  return {
+    total: parsed.total ?? 0,
+    currentPage: parsed.currentPage ?? 1,
+    lastPage: parsed.lastPage ?? 1,
+    hasNextPage: parsed.hasNextPage ?? false,
+    perPage: parsed.perPage ?? 20,
+  };
+}
+
+export function mapAniListMediaSummary(raw: unknown): MediaSummary {
+  const parsed = AniListMediaSummarySchema.parse(raw);
+  return buildMediaSummaryFromParsed(parsed);
+}
+
+export function mapAniListMediaItem(raw: unknown): MediaItem {
+  const parsed = AniListMediaDetailSchema.parse(raw);
+  const summary = buildMediaSummaryFromParsed(parsed);
+
+  const relations: MediaRelation[] = [];
+  for (const edge of parsed.relations?.edges ?? []) {
+    if (!edge?.node) {
+      continue;
+    }
+    relations.push({
+      relationType: edge.relationType?.trim() || 'OTHER',
+      media: buildMediaSummaryFromParsed(edge.node),
+    });
+  }
+
+  const recommendations: MediaSummary[] = [];
+  for (const node of parsed.recommendations?.nodes ?? []) {
+    if (!node?.mediaRecommendation) {
+      continue;
+    }
+    recommendations.push(buildMediaSummaryFromParsed(node.mediaRecommendation));
+  }
+
+  return {
+    ...summary,
+    countryOfOrigin: parsed.countryOfOrigin?.trim().toUpperCase() || null,
+    synopsis: sanitizeSynopsis(parsed.description),
+    bannerImage: parsed.bannerImage?.trim() || null,
+    season: mapSeason(parsed.season),
+    seasonYear: parsed.seasonYear ?? null,
+    totalVolumes: parsed.volumes ?? null,
+    streamingLinks: mapExternalLinks(parsed.externalLinks),
+    streamingEpisodes: mapStreamingEpisodes(parsed.streamingEpisodes),
+    relations,
+    recommendations,
+  };
+}
+
+export function mapAniListAiringSchedule(raw: unknown): AiringScheduleItem {
+  const parsed = AniListAiringScheduleSchema.parse(raw);
+  return {
+    scheduleId: parsed.id,
+    episode: parsed.episode,
+    airingAt: parsed.airingAt,
+    media: buildMediaSummaryFromParsed(parsed.media),
+  };
+}
+
+export function mapAniListStreamingEpisodesToFallback(
+  episodes: MediaStreamingEpisode[] | null | undefined,
+): EpisodeSummary[] {
+  if (!episodes || episodes.length === 0) {
+    return [];
+  }
+
+  return episodes.map((episode, index) => {
+    const number = extractEpisodeNumber(episode.title, index + 1);
+    return {
+      number,
+      title: episode.title.trim() || `Episodio ${number}`,
+      airedAt: null,
+      isFiller: false,
+      isRecap: false,
+      thumbnail: episode.thumbnail ?? null,
+      streamUrl: episode.url || null,
+      hasDetailedSynopsis: false,
+    };
+  });
+}

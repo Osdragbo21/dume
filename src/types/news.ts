@@ -1,3 +1,5 @@
+import type { MediaCategory } from './media';
+
 export interface NewsItem {
   id: string;
   title: string;
@@ -8,4 +10,11 @@ export interface NewsItem {
   imageUrl: string | null;
   relatedMediaKey: string;
   relatedMediaTitle: string;
+}
+
+export interface MediaNewsContext {
+  mediaKey: string;
+  mediaTitle: string;
+  malId: number | null;
+  category: MediaCategory;
 }
