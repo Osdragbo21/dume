@@ -1,0 +1,112 @@
+import { Monitor, Moon, Sun } from 'lucide-react';
+import { NavLink } from 'react-router';
+import { cn } from '@/lib/cn';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import type { ThemePreference } from '@/types/library';
+import { MOBILE_PRIMARY_NAV, MOBILE_SECONDARY_NAV } from './navItems';
+import { DumeMark } from './Sidebar';
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  dark: 'Tema oscuro',
+  light: 'Tema claro',
+  system: 'Tema del sistema',
+};
+
+function MobileThemeIcon({ theme }: { theme: ThemePreference }) {
+  if (theme === 'dark') return <Moon className="size-4.5" aria-hidden="true" />;
+  if (theme === 'light') return <Sun className="size-4.5" aria-hidden="true" />;
+  return <Monitor className="size-4.5" aria-hidden="true" />;
+}
+
+/** Compact top header on mobile/tablet with Dume brand, secondary routes, and theme switch. */
+export function MobileHeader() {
+  const theme = usePreferencesStore((state) => state.theme);
+  const cycleTheme = usePreferencesStore((state) => state.cycleTheme);
+
+  return (
+    <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-overlay px-4 py-2.5 backdrop-blur-md lg:hidden">
+      <NavLink
+        to="/"
+        className="flex min-h-11 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <DumeMark className="size-8 rounded-lg text-sm" />
+        <span className="font-display text-base font-bold tracking-tight text-ink">Dume</span>
+      </NavLink>
+
+      <div className="flex items-center gap-1">
+        {MOBILE_SECONDARY_NAV.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              aria-label={item.label}
+              title={item.label}
+              className={({ isActive }) =>
+                cn(
+                  'inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  isActive
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-ink-secondary hover:bg-muted-surface hover:text-ink',
+                )
+              }
+            >
+              <Icon className="size-4.5" aria-hidden="true" />
+            </NavLink>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={cycleTheme}
+          aria-label={`Cambiar tema (${THEME_LABELS[theme]})`}
+          title={THEME_LABELS[theme]}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-ink-secondary hover:bg-muted-surface hover:text-ink cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <MobileThemeIcon theme={theme} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+/** Fixed bottom navigation bar on mobile/tablet with 5 core destinations. */
+export function MobileBottomNav() {
+  return (
+    <nav
+      aria-label="Navegación inferior"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-overlay backdrop-blur-lg lg:hidden pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1">
+        {MOBILE_PRIMARY_NAV.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) =>
+                cn(
+                  'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-medium transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  isActive ? 'text-accent' : 'text-ink-secondary hover:text-ink',
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon
+                    className={cn('size-5 transition-transform', isActive && 'scale-105')}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate max-w-full">{item.shortLabel}</span>
+                </>
+              )}
+            </NavLink>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

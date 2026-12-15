@@ -1,6 +1,6 @@
 # PLAN.md — Arquitectura, Estrategia de APIs y Roadmap
 
-> **Proyecto:** Aplicación web responsive de seguimiento personal de **Anime, Manga y Donghua**.
+> **Proyecto:** **Dume** — Aplicación web responsive de seguimiento personal de **Anime, Manga y Donghua**.
 > **Objetivo:** Ofrecer una experiencia visualmente cuidada y fluida para registrar progreso, descubrir dónde ver/leer cada título, consultar estrenos semanales, leer resúmenes de episodios, explorar recomendaciones y seguir noticias, usando APIs gratuitas sin sufrir bloqueos por *rate limit*.
 
 ---
@@ -150,7 +150,7 @@ Sin reescribir componentes ni lógica de dominio, cada entidad persistida en Fas
 Estructura modular orientada a *features*, fácil de navegar y escalar:
 
 ```text
-anime-tracker/
+dume/
 ├── PLAN.md
 ├── AGENTS.md
 ├── index.html

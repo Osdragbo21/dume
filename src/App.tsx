@@ -1,0 +1,110 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { AppShell } from '@/components/layout/AppShell';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useThemeSync } from '@/hooks/useThemeSync';
+import { queryClient } from '@/lib/queryClient';
+
+const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
+const LibraryPage = lazy(() => import('@/features/library/LibraryPage'));
+const DiscoverPage = lazy(() => import('@/features/discover/DiscoverPage'));
+const SchedulePage = lazy(() => import('@/features/schedule/SchedulePage'));
+const RecommendationsPage = lazy(() => import('@/features/recommendations/RecommendationsPage'));
+const NewsPage = lazy(() => import('@/features/news/NewsPage'));
+const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
+
+function PageFallback() {
+  return (
+    <div className="space-y-6" aria-label="Cargando vista">
+      <div className="space-y-2 border-b border-line pb-5">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+      <Skeleton rounded="xl" className="h-52 w-full" />
+    </div>
+  );
+}
+
+function AppRoutes() {
+  useThemeSync();
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route
+          index
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <DashboardPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="biblioteca"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <LibraryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="descubrir"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <DiscoverPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="estrenos"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <SchedulePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="recomendaciones"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <RecommendationsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="noticias"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <NewsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="ajustes"
+          element={
+            <Suspense fallback={<PageFallback />}>
+              <SettingsPage />
+            </Suspense>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="user">
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </MotionConfig>
+      </LazyMotion>
+    </QueryClientProvider>
+  );
+}
