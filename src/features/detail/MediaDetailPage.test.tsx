@@ -1,0 +1,447 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LazyMotion, domAnimation } from 'framer-motion';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
+import { RateLimitError } from '@/services/api/rateLimiter';
+import * as mediaService from '@/services/mediaService';
+import type * as MediaServiceModule from '@/services/mediaService';
+import {
+  configureLibraryRepository,
+  resetLibraryRepository,
+  useLibraryStore,
+} from '@/stores/useLibraryStore';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import type { EpisodeDetail, EpisodeListResult } from '@/types/episode';
+import type { MediaItem } from '@/types/media';
+import MediaDetailPage from './MediaDetailPage';
+
+vi.mock('@/services/mediaService', async (importOriginal) => {
+  const actual = await importOriginal<typeof MediaServiceModule>();
+  return {
+    ...actual,
+    getMediaDetail: vi.fn(),
+    getMergedStreamingLinks: vi.fn(),
+    getMediaEpisodes: vi.fn(),
+    getEpisodeDetail: vi.fn(),
+  };
+});
+
+function makeAnimeItem(overrides: Partial<MediaItem> = {}): MediaItem {
+  const category = overrides.category ?? 'ANIME';
+  const anilistId = overrides.anilistId ?? 154587;
+  return {
+    key: `${category}:${anilistId}`,
+    anilistId,
+    malId: category === 'DONGHUA' ? null : 52991,
+    category,
+    countryOfOrigin: category === 'DONGHUA' ? 'CN' : 'JP',
+    format: category === 'MANGA' ? 'MANGA' : 'TV',
+    releaseStatus: 'RELEASING',
+    titles: {
+      romaji: 'Sousou no Frieren',
+      english: 'Frieren: Beyond Journey’s End',
+      native: '葬送のフリーレン',
+    },
+    synopsis: 'La historia sigue a la elfa maga Frieren tras derrotar al Rey Demonio.',
+    coverImage: {
+      large: 'https://cdn.example.com/large.jpg',
+      extraLarge: 'https://cdn.example.com/xl.jpg',
+      accentColor: '#38bdf8',
+    },
+    bannerImage: 'https://cdn.example.com/banner.jpg',
+    genres: ['Adventure', 'Fantasy'],
+    averageScore: 91,
+    season: 'FALL',
+    seasonYear: 2023,
+    totalEpisodes: category === 'MANGA' ? null : 28,
+    totalChapters: category === 'MANGA' ? 140 : null,
+    totalVolumes: category === 'MANGA' ? 14 : null,
+    nextAiring: null,
+    streamingLinks: [
+      {
+        site: 'Crunchyroll',
+        url: 'https://www.crunchyroll.com/series/frieren',
+        icon: null,
+        color: '#f47521',
+        isOfficial: true,
+        source: 'ANILIST',
+      },
+    ],
+    streamingEpisodes: [],
+    relations: [],
+    recommendations: [],
+    ...overrides,
+  };
+}
+
+function makeEpisodesPage(): EpisodeListResult {
+  return {
+    items: [
+      {
+        number: 1,
+        title: 'El fin de la aventura',
+        airedAt: '2023-09-29T00:00:00+00:00',
+        isFiller: false,
+        isRecap: false,
+        thumbnail: null,
+        streamUrl: null,
+        hasDetailedSynopsis: true,
+      },
+      {
+        number: 2,
+        title: 'No tenía que ser magia',
+        airedAt: '2023-09-29T00:00:00+00:00',
+        isFiller: false,
+        isRecap: false,
+        thumbnail: null,
+        streamUrl: null,
+        hasDetailedSynopsis: true,
+      },
+      {
+        number: 3,
+        title: 'Magia asesina',
+        airedAt: '2023-09-29T00:00:00+00:00',
+        isFiller: true,
+        isRecap: false,
+        thumbnail: null,
+        streamUrl: null,
+        hasDetailedSynopsis: true,
+      },
+    ],
+    currentPage: 1,
+    lastPage: 1,
+    hasNextPage: false,
+    source: 'JIKAN',
+  };
+}
+
+function makeEpisodeDetail(number: number, synopsis: string): EpisodeDetail {
+  return {
+    number,
+    title: `Episodio ${number}`,
+    airedAt: '2023-09-29T00:00:00+00:00',
+    isFiller: false,
+    isRecap: false,
+    thumbnail: null,
+    streamUrl: null,
+    hasDetailedSynopsis: true,
+    synopsis,
+    durationSeconds: 1440,
+  };
+}
+
+function renderDetail(initialEntry = '/detalle/anime/154587') {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LazyMotion features={domAnimation}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route path="/detalle/:category/:anilistId" element={<MediaDetailPage />} />
+            <Route path="/descubrir" element={<div>Catálogo Descubrir</div>} />
+          </Routes>
+        </MemoryRouter>
+      </LazyMotion>
+    </QueryClientProvider>,
+  );
+}
+
+describe('MediaDetailPage', () => {
+  const getDetailMock = vi.mocked(mediaService.getMediaDetail);
+  const getMergedLinksMock = vi.mocked(mediaService.getMergedStreamingLinks);
+  const getEpisodesMock = vi.mocked(mediaService.getMediaEpisodes);
+  const getEpisodeDetailMock = vi.mocked(mediaService.getEpisodeDetail);
+
+  let repo: LocalLibraryRepository;
+
+  beforeEach(() => {
+    repo = new LocalLibraryRepository(async () => null);
+    configureLibraryRepository(repo);
+    useLibraryStore.setState({
+      entries: {},
+      isHydrated: true,
+      isLoading: false,
+      error: null,
+    });
+    usePreferencesStore.setState({
+      theme: 'dark',
+      titleLanguage: 'romaji',
+      hideEpisodeSpoilers: true,
+      defaultLibraryView: 'grid',
+    });
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    resetLibraryRepository();
+  });
+
+  it('maneja skeleton de carga, ID inválido, 404 y RateLimitError con Reintentar', async () => {
+    renderDetail('/detalle/anime/no-valido');
+    expect(screen.getByText('Identificador de obra no válido')).toBeInTheDocument();
+    expect(getDetailMock).not.toHaveBeenCalled();
+
+    getDetailMock
+      .mockRejectedValueOnce(new RateLimitError('ANILIST', 'Límite', 5000))
+      .mockResolvedValueOnce(null);
+
+    renderDetail('/detalle/anime/999999');
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Pausa temporal por límite de AniList');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Obra no encontrada')).toBeInTheDocument();
+    });
+  });
+
+  it('renderiza detalle, enlaces externos seguros e integra seguimiento con guardado en onBlur', async () => {
+    const anime = makeAnimeItem();
+    getDetailMock.mockResolvedValue(anime);
+    getMergedLinksMock.mockResolvedValue([
+      ...anime.streamingLinks,
+      {
+        site: 'Netflix',
+        url: 'https://www.netflix.com/title/123',
+        icon: null,
+        color: null,
+        isOfficial: true,
+        source: 'JIKAN',
+      },
+    ]);
+
+    renderDetail();
+
+    expect(screen.getByLabelText('Cargando ficha de detalle')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    // Jikan episodios NO se carga en Información
+    expect(getEpisodesMock).not.toHaveBeenCalled();
+    expect(getEpisodeDetailMock).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Netflix/i })).toBeInTheDocument();
+    });
+
+    const netflixLink = screen.getByRole('link', { name: /Netflix/i });
+    expect(netflixLink).toHaveAttribute('target', '_blank');
+    expect(netflixLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    // Añadir a biblioteca y probar +1 + plataforma + notas en onBlur
+    fireEvent.click(screen.getByRole('button', { name: /Añadir como Viendo/i }));
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[anime.key]?.status).toBe('ACTIVE');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sumar +1 progreso' }));
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[anime.key]?.progress).toBe(1);
+    });
+
+    const platformInput = screen.getByLabelText('Plataforma preferida');
+    fireEvent.change(platformInput, { target: { value: 'Netflix' } });
+    // Antes de onBlur no persiste todavía
+    expect(useLibraryStore.getState().entries[anime.key]?.preferredPlatform).toBeNull();
+    fireEvent.blur(platformInput);
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[anime.key]?.preferredPlatform).toBe('Netflix');
+    });
+
+    const notesArea = screen.getByLabelText('Notas personales');
+    fireEvent.change(notesArea, { target: { value: 'Gran banda sonora' } });
+    expect(useLibraryStore.getState().entries[anime.key]?.notes).toBe('');
+    fireEvent.blur(notesArea);
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[anime.key]?.notes).toBe('Gran banda sonora');
+    });
+  });
+
+  it('carga Jikan de forma perezosa por pestaña y expansión, protege spoilers y añade al marcar episodio', async () => {
+    const anime = makeAnimeItem();
+    getDetailMock.mockResolvedValue(anime);
+    getMergedLinksMock.mockResolvedValue(anime.streamingLinks);
+    getEpisodesMock.mockResolvedValue(makeEpisodesPage());
+    getEpisodeDetailMock.mockImplementation(async ({ episodeNumber }) =>
+      makeEpisodeDetail(episodeNumber, `Sinopsis detallada del episodio ${episodeNumber}.`),
+    );
+
+    renderDetail();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    expect(getEpisodesMock).not.toHaveBeenCalled();
+
+    // Abrir pestaña Episodios dispara getMediaEpisodes (sin llamar aún getEpisodeDetail)
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/E3 — Magia asesina/)).toBeInTheDocument();
+    });
+    expect(getEpisodesMock).toHaveBeenCalledTimes(1);
+    expect(getEpisodeDetailMock).not.toHaveBeenCalled();
+
+    // Marcar E2 sin estar en biblioteca -> añade automáticamente con progress = 2 y permite Deshacer
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar E2' }));
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[anime.key]?.progress).toBe(2);
+    });
+    expect(useLibraryStore.getState().entries[anime.key]?.status).toBe('ACTIVE');
+    expect(screen.getByRole('status')).toHaveTextContent('añadido en Ep. 2');
+
+    // Expandir E2 (visto, <= progress) muestra sinopsis sin bloqueo anti-spoilers
+    const expandButtons = screen.getAllByRole('button', { name: 'Ver sinopsis' });
+    expect(expandButtons).toHaveLength(3);
+    fireEvent.click(expandButtons[1]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Sinopsis detallada del episodio 2.')).toBeInTheDocument();
+    });
+    expect(getEpisodeDetailMock).toHaveBeenCalledTimes(1);
+    expect(getEpisodeDetailMock).toHaveBeenCalledWith(
+      expect.objectContaining({ malId: 52991, episodeNumber: 2 }),
+      expect.any(AbortSignal),
+    );
+
+    // Expandir E3 (> progress=2 con hideEpisodeSpoilers=true) muestra escudo anti-spoilers
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ver sinopsis' })[1]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Resumen oculto (anti-spoilers)')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revelar sinopsis' }));
+    expect(screen.getByText('Sinopsis detallada del episodio 3.')).toBeInTheDocument();
+  });
+
+  it('degrada limpiamente en Donghua con malId: null sin consultar detalle de episodio en Jikan', async () => {
+    const donghua = makeAnimeItem({
+      key: 'DONGHUA:126403',
+      anilistId: 126403,
+      malId: null,
+      category: 'DONGHUA',
+      countryOfOrigin: 'CN',
+      format: 'ONA',
+      titles: { romaji: 'Shiguang Dailiren', english: 'Link Click', native: '时光代理人' },
+    });
+
+    getDetailMock.mockResolvedValue(donghua);
+    getEpisodesMock.mockResolvedValue({
+      items: [
+        {
+          number: 1,
+          title: 'Episodio 1',
+          airedAt: null,
+          isFiller: false,
+          isRecap: false,
+          thumbnail: null,
+          streamUrl: null,
+          hasDetailedSynopsis: false,
+        },
+      ],
+      currentPage: 1,
+      lastPage: 1,
+      hasNextPage: false,
+      source: 'ANILIST_FALLBACK',
+    });
+
+    renderDetail('/detalle/donghua/126403');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Shiguang Dailiren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    expect(getMergedLinksMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('note')).toHaveTextContent(
+        /no cuenta con ficha enlazada en MyAnimeList/i,
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver sinopsis' }));
+    expect(
+      screen.getByText('Sinopsis detallada no disponible para este episodio.'),
+    ).toBeInTheDocument();
+    expect(getEpisodeDetailMock).not.toHaveBeenCalled();
+  });
+
+  it('adapta la ficha para MANGA sin pestaña Episodios, con volúmenes y Dónde leer', async () => {
+    const manga = makeAnimeItem({
+      key: 'MANGA:105398',
+      anilistId: 105398,
+      category: 'MANGA',
+      countryOfOrigin: 'KR',
+      format: 'MANGA',
+      titles: { romaji: 'Na Honjaman Level Up', english: 'Solo Leveling', native: null },
+      streamingLinks: [
+        {
+          site: 'MANGA Plus',
+          url: 'https://mangaplus.shueisha.co.jp/',
+          icon: null,
+          color: null,
+          isOfficial: true,
+          source: 'ANILIST',
+        },
+      ],
+    });
+
+    getDetailMock.mockResolvedValue(manga);
+
+    renderDetail('/detalle/manga/105398');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Na Honjaman Level Up', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('tab', { name: 'Episodios' })).not.toBeInTheDocument();
+    expect(screen.getByText('Dónde leer')).toBeInTheDocument();
+    expect(screen.getAllByText('140 caps').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('14 vols')).toBeInTheDocument();
+    expect(screen.getByText('Corea del Sur (Manhwa)')).toBeInTheDocument();
+    expect(getEpisodesMock).not.toHaveBeenCalled();
+    expect(getMergedLinksMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Añadir como Leyendo/i }));
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[manga.key]?.status).toBe('ACTIVE');
+    });
+
+    const volumesInput = screen.getByLabelText('Volúmenes leídos');
+    fireEvent.change(volumesInput, { target: { value: '6' } });
+    fireEvent.blur(volumesInput);
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries[manga.key]?.progressVolumes).toBe(6);
+    });
+  });
+});

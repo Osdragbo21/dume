@@ -44,8 +44,9 @@ export const mediaQueryKeys = {
   search: (params: MediaSearchParams = {}) => ['media', 'search', params] as const,
   trending: (params: TrendingMediaParams = {}) => ['media', 'trending', params] as const,
   detail: (anilistId: number) => ['media', 'detail', anilistId] as const,
+  streamingLinks: (mediaKey: string) => ['media', 'streamingLinks', mediaKey] as const,
   batch: (ids: readonly number[]) => ['media', 'batch', [...ids].sort((a, b) => a - b)] as const,
-  episodes: (malId: number, page = 1) => ['media', 'episodes', malId, page] as const,
+  episodes: (idOrKey: number | string, page = 1) => ['media', 'episodes', idOrKey, page] as const,
   episodeDetail: (malId: number, episode: number) =>
     ['media', 'episodeDetail', malId, episode] as const,
   news: (mediaKey: string) => ['media', 'news', mediaKey] as const,

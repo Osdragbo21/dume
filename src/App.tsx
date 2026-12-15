@@ -16,9 +16,7 @@ const SchedulePage = lazy(() => import('@/features/schedule/SchedulePage'));
 const RecommendationsPage = lazy(() => import('@/features/recommendations/RecommendationsPage'));
 const NewsPage = lazy(() => import('@/features/news/NewsPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
-const MediaDetailPlaceholderPage = lazy(
-  () => import('@/features/detail/MediaDetailPlaceholderPage'),
-);
+const MediaDetailPage = lazy(() => import('@/features/detail/MediaDetailPage'));
 
 function PageFallback() {
   return (
@@ -102,7 +100,7 @@ function AppRoutes() {
           path="detalle/:category/:anilistId"
           element={
             <Suspense fallback={<PageFallback />}>
-              <MediaDetailPlaceholderPage />
+              <MediaDetailPage />
             </Suspense>
           }
         />
