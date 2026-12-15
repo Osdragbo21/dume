@@ -1,4 +1,6 @@
 import { Heart, Plus, Smile } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { CategoryBadge } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
 import type { MediaCategory } from '@/types/media';
@@ -16,7 +18,9 @@ export interface SplitMediaCardProps {
   genres: readonly string[];
   imageUrl?: string | null;
   artStyle?: string;
+  to?: string;
   onQuickAdd?: () => void;
+  actionSlot?: ReactNode;
   className?: string;
 }
 
@@ -37,9 +41,46 @@ export function SplitMediaCard({
   genres,
   imageUrl,
   artStyle,
+  to,
   onQuickAdd,
+  actionSlot,
   className,
 }: SplitMediaCardProps) {
+  const posterContent = (
+    <>
+      {imageUrl ? (
+        <img
+          src={imageUrl}
+          alt={title}
+          loading="lazy"
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
+          style={{ background: artStyle }}
+        />
+      )}
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas via-canvas/45 to-transparent"
+      />
+
+      <div className="absolute left-2.5 top-2.5">
+        <CategoryBadge category={category} className="backdrop-blur-md" />
+      </div>
+
+      <div className="absolute inset-x-3 bottom-3 space-y-0.5">
+        <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink">{title}</h3>
+        <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-accent">
+          {studio}
+        </p>
+      </div>
+    </>
+  );
+
   return (
     <article
       className={cn(
@@ -48,38 +89,16 @@ export function SplitMediaCard({
       )}
     >
       {/* Columna izquierda: Portada 2:3 con título y estudio en scrim */}
-      <div className="relative min-h-[210px] overflow-hidden bg-elevated">
-        {imageUrl ? (
-          <img
-            src={imageUrl}
-            alt={title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
-            style={{ background: artStyle }}
-          />
-        )}
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas via-canvas/45 to-transparent"
-        />
-
-        <div className="absolute left-2.5 top-2.5">
-          <CategoryBadge category={category} className="backdrop-blur-md" />
-        </div>
-
-        <div className="absolute inset-x-3 bottom-3 space-y-0.5">
-          <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink">{title}</h3>
-          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-accent">
-            {studio}
-          </p>
-        </div>
-      </div>
+      {to ? (
+        <Link
+          to={to}
+          className="relative block min-h-[210px] overflow-hidden bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        >
+          {posterContent}
+        </Link>
+      ) : (
+        <div className="relative min-h-[210px] overflow-hidden bg-elevated">{posterContent}</div>
+      )}
 
       {/* Columna derecha: Cuenta regresiva, valoración, sinopsis y géneros */}
       <div className="flex min-w-0 flex-col justify-between gap-3 p-3.5 sm:p-4">
@@ -122,15 +141,19 @@ export function SplitMediaCard({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={onQuickAdd}
-            aria-label={`Añadir ${title} a mi biblioteca`}
-            title="Añadir a mi biblioteca"
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-elevated text-ink-secondary hover:border-jade/60 hover:bg-jade-soft hover:text-jade cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-          </button>
+          {actionSlot ? (
+            <div className="shrink-0">{actionSlot}</div>
+          ) : (
+            <button
+              type="button"
+              onClick={onQuickAdd}
+              aria-label={`Añadir ${title} a mi biblioteca`}
+              title="Añadir a mi biblioteca"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-elevated text-ink-secondary hover:border-jade/60 hover:bg-jade-soft hover:text-jade cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </article>

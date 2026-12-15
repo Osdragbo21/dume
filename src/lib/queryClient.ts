@@ -38,6 +38,9 @@ export function getEpisodesStaleTime(releaseStatus?: MediaReleaseStatus | null):
 
 export const mediaQueryKeys = {
   all: ['media'] as const,
+  discover: (params: Omit<MediaSearchParams, 'page'> = {}) =>
+    ['media', 'discover', params] as const,
+  discover: (params: Omit<MediaSearchParams, 'page'> = {}) => ['media', 'discover', params] as const,
   search: (params: MediaSearchParams = {}) => ['media', 'search', params] as const,
   trending: (params: TrendingMediaParams = {}) => ['media', 'trending', params] as const,
   detail: (anilistId: number) => ['media', 'detail', anilistId] as const,
