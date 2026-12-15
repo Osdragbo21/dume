@@ -13,6 +13,7 @@ import {
   fetchJikanStreamingLinks,
   isValidMalId,
 } from '@/services/api/jikan/client';
+import { fetchGeneralNewsFeed } from '@/services/api/news/client';
 import { isAbortError } from '@/services/api/rateLimiter';
 import type { EpisodeDetail, EpisodeListResult, EpisodeSummary } from '@/types/episode';
 import type {
@@ -25,7 +26,7 @@ import type {
   StreamingLink,
   TrendingMediaParams,
 } from '@/types/media';
-import type { MediaNewsContext, NewsItem } from '@/types/news';
+import type { GeneralNewsFeedResult, MediaNewsContext, NewsItem } from '@/types/news';
 import type { AiringScheduleItem, WeeklyScheduleParams } from '@/types/schedule';
 
 export const ANILIST_BATCH_SIZE = 50;
@@ -277,6 +278,13 @@ export async function getMediaNews(
   }
 
   return fetchJikanNews(context, signal);
+}
+
+/**
+ * Loads general anime, donghua, and manga news from CORS-safe Spanish and international outlets.
+ */
+export function getGeneralNewsFeed(signal?: AbortSignal): Promise<GeneralNewsFeedResult> {
+  return fetchGeneralNewsFeed(signal);
 }
 
 /**

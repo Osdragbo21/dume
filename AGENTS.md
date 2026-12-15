@@ -11,7 +11,7 @@
    - `features/` y `components/` **nunca** hacen `fetch` directo ni acceden a `localStorage`/`IndexedDB`.
    - Todo acceso a APIs externas pasa por `src/services/mediaService.ts` y se consume mediante hooks de **TanStack Query**.
    - Toda persistencia del usuario pasa por la interfaz asíncrona `LibraryRepository` (`src/repositories/`) y el store `useLibraryStore`.
-3. **Normalización en la frontera:** Las respuestas crudas de AniList (GraphQL) y Jikan v4 (REST) deben transformarse inmediatamente en sus respectivos `mapper.ts` hacia los tipos de dominio en `src/types/`. Ningún componente de UI puede depender de nombres de campo crudos de AniList o Jikan.
+3. **Normalización en la frontera:** Las respuestas crudas de AniList (GraphQL), Jikan v4 (REST) y los feeds generales de noticias (`src/services/api/news/`) deben transformarse inmediatamente en sus respectivos `mapper.ts` hacia los tipos de dominio en `src/types/`. Ningún componente de UI puede depender de nombres de campo crudos de las APIs externas.
 4. **Local-first preparado para Fase 2:** Toda operación de escritura sobre la biblioteca debe actualizar `updatedAt` (ISO-8601 UTC), respetar borrado lógico (`deletedAt`) cuando corresponda y mantener compatibilidad con `schemaVersion` en los respaldos JSON.
 5. **Stack ligero:** No instales librerías nuevas si el problema se resuelve limpiamente con el stack actual. Justifica cualquier nueva dependencia antes de añadirla.
 
@@ -21,9 +21,10 @@
 
 El cumplimiento de estas reglas es crítico para que la app gratuita no reciba errores `HTTP 429`:
 
-- **Nunca llames a Jikan en listados, grids ni búsquedas.** Jikan es estrictamente para enriquecimiento bajo demanda (episodios, sinopsis de episodio, noticias y respaldo de streaming en vistas de detalle o feed controlado).
+- **Nunca llames a Jikan en listados, grids ni búsquedas.** Jikan es estrictamente para enriquecimiento bajo demanda en `/detalle` (episodios, sinopsis de episodio, noticias por título y respaldo de streaming), protegido con timeout defensivo (~9 s) combinado con `AbortSignal`.
+- **Noticias generales (`/noticias`):** Usa el proveedor CORS-safe en `src/services/api/news/` (Ramen Para Dos + Anime News Network) validado con Zod, con sanitización HTML sin `dangerouslySetInnerHTML`, degradación parcial entre fuentes y caché de 1 h en TanStack Query + IndexedDB.
 - **Respeta siempre el Rate Limiter (`src/services/api/rateLimiter.ts`):**
-  - Toda petición a Jikan debe pasar por su cola (mínimo 450 ms entre envíos, concurrencia <= 2).
+  - Toda petición a Jikan debe pasar por su cola (mínimo 450 ms entre envíos, concurrencia <= 2) y limpiar siempre sus timers de timeout.
   - Toda petición a AniList debe inspeccionar headers `X-RateLimit-Remaining` / `Retry-After` y respetar pausas de backoff.
 - **Batching en AniList:** Para refrescar múltiples títulos de la biblioteca, usa una sola query GraphQL con `id_in` en lugar de N peticiones individuales.
 - **Cancelación y Debounce:** Toda búsqueda reactiva debe tener `debounce >= 350–400 ms` y pasar `signal` (`AbortSignal`) desde TanStack Query a `fetch`.

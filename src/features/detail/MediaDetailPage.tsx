@@ -1,9 +1,9 @@
 import { AlertTriangle, Compass, RefreshCw } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PageContainer } from '@/components/layout/AppShell';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import { Toast, type ToastMessage } from '@/components/ui/Toast';
 import { useMediaDetail, useMergedStreamingLinks } from '@/hooks/useMediaDetail';
@@ -12,20 +12,17 @@ import { RateLimitError } from '@/services/api/rateLimiter';
 import { useLibraryStore, type UpsertMediaEntryInput } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { TrackStatus } from '@/types/library';
-import type { MediaItem } from '@/types/media';
+import type { MediaItem, MediaSummary } from '@/types/media';
 import { MediaDetailHero } from './MediaDetailHero';
 import { MediaDetailSkeleton } from './MediaDetailSkeleton';
 import { MediaEpisodesTab } from './MediaEpisodesTab';
+import { MediaNewsTab } from './MediaNewsTab';
 import { MediaOverviewSection } from './MediaOverviewSection';
+import { MediaRelationsRecsTab } from './MediaRelationsRecsTab';
 import { MediaTrackingPanel } from './MediaTrackingPanel';
 import { parseDetailAnilistId, toMediaSummary } from './detailHelpers';
 
-type DetailTab = 'overview' | 'episodes';
-
-const ANIME_DETAIL_TABS: readonly TabItem<DetailTab>[] = [
-  { value: 'overview', label: 'Información' },
-  { value: 'episodes', label: 'Episodios' },
-];
+type DetailTab = 'overview' | 'episodes' | 'recommendations' | 'news';
 
 function MediaDetailContent({ media }: { media: MediaItem }) {
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
@@ -45,6 +42,37 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
 
   const title = getPreferredTitle(media.titles, titleLanguage);
   const isManga = media.category === 'MANGA';
+
+  const relatedRecsCount = useMemo(() => {
+    const relationKeys = (media.relations ?? []).map(
+      (rel) => `${rel.relationType}:${rel.media.key}`,
+    );
+    const recKeys = (media.recommendations ?? []).map((rec) => rec.key);
+    return new Set([...relationKeys, ...recKeys]).size;
+  }, [media.recommendations, media.relations]);
+
+  const detailTabs = useMemo<readonly TabItem<DetailTab>[]>(() => {
+    const recTab: TabItem<DetailTab> = {
+      value: 'recommendations',
+      label: 'Relaciones y recs',
+      badge: relatedRecsCount > 0 ? relatedRecsCount : undefined,
+    };
+
+    if (isManga) {
+      return [
+        { value: 'overview', label: 'Información' },
+        recTab,
+        { value: 'news', label: 'Noticias' },
+      ];
+    }
+
+    return [
+      { value: 'overview', label: 'Información' },
+      { value: 'episodes', label: 'Episodios' },
+      recTab,
+      { value: 'news', label: 'Noticias' },
+    ];
+  }, [isManga, relatedRecsCount]);
 
   const handleQuickAdd = useCallback(
     async (status: Extract<TrackStatus, 'ACTIVE' | 'PLANNED'>) => {
@@ -172,29 +200,52 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
     [media, entry, title, upsertMediaEntry, removeEntry, restoreEntry],
   );
 
+  const handleQuickAddSummary = useCallback(
+    async (
+      summary: MediaSummary,
+      status: Extract<TrackStatus, 'ACTIVE' | 'PLANNED'>,
+      summaryTitle: string,
+    ) => {
+      await upsertMediaEntry({ media: summary, status });
+      const statusLabel = formatTrackStatus(status, summary.category);
+      setToast({
+        id: `detail-rel-add-${summary.key}-${Date.now()}`,
+        message: `«${summaryTitle}» añadido como ${statusLabel}`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void removeEntry(summary.key);
+        },
+      });
+    },
+    [upsertMediaEntry, removeEntry],
+  );
+
   return (
     <div className="space-y-8">
       <MediaDetailHero media={media} titleLanguage={titleLanguage} />
 
       <div className="mx-auto grid w-full max-w-[1400px] gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:px-8">
         <div className="min-w-0 space-y-6">
-          {!isManga ? (
+          <div className="min-w-0 max-w-full overflow-hidden">
             <Tabs
-              items={ANIME_DETAIL_TABS}
+              items={detailTabs}
               value={activeTab}
               onChange={setActiveTab}
               layoutId={`detail-tabs-${media.key}`}
               ariaLabel="Secciones de la ficha"
             />
-          ) : null}
+          </div>
 
-          {isManga || activeTab === 'overview' ? (
+          {activeTab === 'overview' ? (
             <MediaOverviewSection
               media={media}
               streamingLinks={streamingLinks}
               isEnrichingLinks={isEnrichingLinks}
             />
-          ) : (
+          ) : null}
+
+          {activeTab === 'episodes' && !isManga ? (
             <MediaEpisodesTab
               media={media}
               seriesTitle={title}
@@ -204,7 +255,19 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
                 void handleMarkEpisodeWatched(epNumber);
               }}
             />
-          )}
+          ) : null}
+
+          {activeTab === 'recommendations' ? (
+            <MediaRelationsRecsTab
+              media={media}
+              titleLanguage={titleLanguage}
+              onQuickAdd={(summary, status, summaryTitle) => {
+                void handleQuickAddSummary(summary, status, summaryTitle);
+              }}
+            />
+          ) : null}
+
+          {activeTab === 'news' ? <MediaNewsTab media={media} seriesTitle={title} /> : null}
         </div>
 
         <MediaTrackingPanel
@@ -234,11 +297,17 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
 }
 
 export default function MediaDetailPage() {
-  const { anilistId } = useParams<{ category: string; anilistId: string }>();
+  const { category, anilistId } = useParams<{ category: string; anilistId: string }>();
   const navigate = useNavigate();
   const parsedId = parseDetailAnilistId(anilistId);
 
   const detailQuery = useMediaDetail(parsedId);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [category, anilistId]);
 
   if (parsedId === null) {
     return (
@@ -310,5 +379,10 @@ export default function MediaDetailPage() {
     );
   }
 
-  return <MediaDetailContent key={detailQuery.data.key} media={detailQuery.data} />;
+  return (
+    <MediaDetailContent
+      key={`${category ?? ''}:${anilistId ?? ''}:${detailQuery.data.key}`}
+      media={detailQuery.data}
+    />
+  );
 }

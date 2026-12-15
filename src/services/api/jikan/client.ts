@@ -1,6 +1,8 @@
 import {
   ApiError,
   RateLimitError,
+  createAbortError,
+  createTimeoutSignal,
   jikanRateLimiter,
   parseRetryAfterMs,
 } from '@/services/api/rateLimiter';
@@ -16,6 +18,7 @@ import {
 } from './mapper';
 
 export const JIKAN_BASE_URL = 'https://api.jikan.moe/v4';
+export const JIKAN_REQUEST_TIMEOUT_MS = 9_000;
 
 /** Type guard verifying that a MyAnimeList identifier is a positive integer. */
 export function isValidMalId(malId: number | null | undefined): malId is number {
@@ -24,32 +27,51 @@ export function isValidMalId(malId: number | null | undefined): malId is number 
 
 async function jikanFetchJson(path: string, signal?: AbortSignal): Promise<unknown | null> {
   return jikanRateLimiter.schedule(async () => {
-    const response = await fetch(`${JIKAN_BASE_URL}${path}`, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
+    const timeout = createTimeoutSignal(JIKAN_REQUEST_TIMEOUT_MS, signal);
 
-    if (response.status === 404) {
-      return null;
-    }
-
-    if (response.status === 429) {
-      throw new RateLimitError(
-        'JIKAN',
-        'Límite de peticiones alcanzado en Jikan v4.',
-        parseRetryAfterMs(response.headers.get('Retry-After')),
-      );
-    }
-
-    if (!response.ok) {
-      throw new ApiError(`Error de Jikan (${response.status})`, {
-        provider: 'JIKAN',
-        status: response.status,
-        retryable: response.status >= 500,
+    try {
+      const response = await fetch(`${JIKAN_BASE_URL}${path}`, {
+        headers: { Accept: 'application/json' },
+        signal: timeout.signal,
       });
-    }
 
-    return (await response.json()) as unknown;
+      if (response.status === 404) {
+        return null;
+      }
+
+      if (response.status === 429) {
+        throw new RateLimitError(
+          'JIKAN',
+          'Límite de peticiones alcanzado en Jikan v4.',
+          parseRetryAfterMs(response.headers.get('Retry-After')),
+        );
+      }
+
+      if (!response.ok) {
+        throw new ApiError(`Error de Jikan (${response.status})`, {
+          provider: 'JIKAN',
+          status: response.status,
+          retryable: response.status >= 500,
+        });
+      }
+
+      return (await response.json()) as unknown;
+    } catch (error) {
+      if (signal?.aborted) {
+        throw createAbortError(signal);
+      }
+      if (timeout.didTimeout()) {
+        throw new ApiError('Jikan v4 tardó demasiado en responder (tiempo de espera agotado).', {
+          provider: 'JIKAN',
+          status: 504,
+          retryable: true,
+          cause: error,
+        });
+      }
+      throw error;
+    } finally {
+      timeout.cleanup();
+    }
   }, signal);
 }
 

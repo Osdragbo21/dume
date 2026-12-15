@@ -15,6 +15,22 @@ const COUNTRY_LABELS: Record<string, string> = {
   TW: 'Taiwán',
 };
 
+const RELATION_TYPE_LABELS: Record<string, string> = {
+  PREQUEL: 'Precuela',
+  SEQUEL: 'Secuela',
+  ADAPTATION: 'Adaptación',
+  SIDE_STORY: 'Historia paralela',
+  PARENT: 'Obra principal',
+  SPIN_OFF: 'Spin-off',
+  SOURCE: 'Material original',
+  ALTERNATIVE: 'Versión alternativa',
+  SUMMARY: 'Resumen',
+  COMPILATION: 'Recopilación',
+  CHARACTER: 'Personaje',
+  CONTAINS: 'Incluye',
+  OTHER: 'Otro',
+};
+
 const SAFE_HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 export function parseDetailAnilistId(rawId?: string): number | null {
@@ -102,4 +118,21 @@ export function buildAccentGlowStyle(accentColor: string | null): CSSProperties 
   return {
     backgroundImage: `radial-gradient(65% 55% at 75% 15%, color-mix(in srgb, ${trimmed} 24%, transparent), transparent 72%)`,
   };
+}
+
+export function formatRelationType(relationType: string): string {
+  const normalized = relationType.trim().toUpperCase();
+  return RELATION_TYPE_LABELS[normalized] ?? 'Relacionado';
+}
+
+export function formatNewsDate(isoDate: string): string {
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) {
+    return 'Fecha no disponible';
+  }
+  return new Intl.DateTimeFormat('es-ES', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(timestamp));
 }

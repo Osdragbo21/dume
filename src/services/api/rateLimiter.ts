@@ -1,4 +1,4 @@
-export type ApiProvider = 'ANILIST' | 'JIKAN';
+export type ApiProvider = 'ANILIST' | 'JIKAN' | 'NEWS';
 
 export class ApiError extends Error {
   readonly provider: ApiProvider;
@@ -50,6 +50,56 @@ export function isAbortError(error: unknown): boolean {
     return true;
   }
   return error instanceof Error && error.name === 'AbortError';
+}
+
+export interface TimeoutSignalController {
+  signal: AbortSignal;
+  didTimeout: () => boolean;
+  cleanup: () => void;
+}
+
+/**
+ * Combines a hard timeout with an optional external `AbortSignal`.
+ * Callers must invoke `cleanup()` inside a `finally` block to avoid leaking timers/listeners.
+ */
+export function createTimeoutSignal(
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): TimeoutSignalController {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const onExternalAbort = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal?.aborted) {
+    controller.abort(externalSignal.reason);
+  } else {
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    timer = setTimeout(() => {
+      timer = null;
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    cleanup: () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
 }
 
 export function parseRetryAfterMs(headerValue: string | null, nowMs = Date.now()): number | null {

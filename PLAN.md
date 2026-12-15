@@ -24,7 +24,7 @@
 6. **Recomendaciones**:
    - Recomendaciones por título y recomendaciones personalizadas generadas a partir de los títulos mejor puntuados y géneros frecuentes en la biblioteca del usuario.
 7. **Noticias**:
-   - Noticias por título dentro de su ficha de detalle y un feed agregado de novedades relevantes para las series que el usuario está siguiendo.
+   - Noticias por título dentro de su ficha de detalle (Jikan bajo demanda) y una sección global de **Noticias** (`/noticias`) con actualidad general del mundo del anime, donghua y manga en español e inglés.
 
 ---
 
@@ -43,7 +43,8 @@ Ninguna de las dos APIs gratuitas cubre por sí sola el 100 % de los requisitos 
 | **Dónde ver / leer** | **AniList** (`externalLinks` + `streamingEpisodes`) | **Jikan** (`GET /anime/{id}/streaming`) | AniList entrega iconos, colores y enlaces por episodio; Jikan complementa plataformas faltantes. |
 | **Lista y resúmenes de episodios** | **Jikan v4** (`GET /anime/{id}/episodes` y `/episodes/{ep}`) | AniList (`streamingEpisodes`) | AniList no provee sinopsis de episodios ni flags `filler`/`recap`. Jikan sí. |
 | **Recomendaciones** | **AniList** (`recommendations`) | **Jikan** (`/recommendations`) | AniList las incluye dentro de la misma query de detalle sin coste extra de peticiones. |
-| **Noticias** | **Jikan v4** (`GET /anime/{id}/news`, `/manga/{id}/news`) | — | AniList no tiene un endpoint estructurado de noticias editoriales. |
+| **Noticias por título** (`/detalle`) | **Jikan v4** (`GET /anime/{id}/news`, `/manga/{id}/news`) | — | Enriquecimiento bajo demanda por obra con `idMal`, protegido con timeout defensivo de 9 s. |
+| **Noticias generales** (`/noticias`) | **Ramen Para Dos** (`wp-json` v2) + **Anime News Network** (`rss2json`) | Degradación parcial automática | Feed CORS-safe bilingüe (español + internacional) con validación Zod, sanitización HTML y caché de 1 h. |
 
 ### 2.2. Manejo Especial de Donghua
 
@@ -63,7 +64,8 @@ Ninguna de las dos APIs gratuitas cubre por sí sola el 100 % de los requisitos 
    - Metadata base de títulos: `staleTime` de **12 h** (24 h si `status === 'FINISHED'`).
    - Lista de episodios y sinopsis de episodios: **24 h** (7 días si la serie está finalizada).
    - Recomendaciones: **24 h**.
-   - Noticias: **3 h**.
+   - Noticias generales (`/noticias`): **1 h**.
+   - Noticias por título (`/detalle`, Jikan): **3 h**.
    - Calendario semanal (`airingSchedules`): **30 min**.
    - Búsquedas: **10 min**.
    - `refetchOnWindowFocus: false` por defecto para evitar ráfagas al cambiar de pestaña.
@@ -72,11 +74,11 @@ Ninguna de las dos APIs gratuitas cubre por sí sola el 100 % de los requisitos 
    - **Cola AniList:** Lectura de headers `X-RateLimit-Remaining` y `Retry-After`. Si `Remaining <= 3`, aplica pausa preventiva; ante `429`, pausa la cola con *backoff* exponencial.
 3. **Batching GraphQL en AniList:**
    - Para actualizar el estado de emisión o próximos episodios de toda la biblioteca del usuario, se realiza **una sola query** usando `media(id_in: [...ids])` en bloques de hasta 50 títulos, nunca 1 petición por título.
-4. **Enriquecimiento perezoso (*Lazy Enrichment*) para Jikan:**
+4. **Enriquecimiento perezoso (*Lazy Enrichment*) para Jikan y resiliencia de red:**
    - **Regla estricta:** Jikan **nunca** se invoca en listados, grids ni resultados de búsqueda.
-   - `/episodes` y `/news` solo se cargan cuando el usuario abre la ficha del título y entra en la pestaña correspondiente.
+   - `/episodes` y `/news` de Jikan solo se cargan cuando el usuario abre la ficha del título (`/detalle`) y entra en la pestaña correspondiente, con un **timeout defensivo de 9 s** combinado con `AbortSignal` para evitar bloqueos prolongados si Jikan no responde.
    - `/episodes/{ep}` (sinopsis individual) solo se solicita al expandir un episodio específico.
-   - En la sección global de **Noticias**, se consultan secuencialmente como máximo los **5 títulos activos** (`WATCHING`/`READING`) con `idMal` más recientemente actualizados, con caché persistente de 3 h.
+   - La vista global `/noticias` consume fuentes editoriales CORS-safe (**Ramen Para Dos** vía WordPress REST API v2 y **Anime News Network** vía adaptador JSON `rss2json`) con degradación parcial automática y caché persistente de **1 h**, evitando saturar Jikan `/news`.
 5. **Debounce y cancelación:**
    - Búsquedas con `debounce` de **400 ms** y cancelación automática de requests anteriores vía `AbortSignal`.
 
@@ -182,10 +184,13 @@ dume/
     │   │   │   ├── client.ts      # Cliente GraphQL + manejo de headers/AbortSignal
     │   │   │   ├── queries.ts     # Queries GraphQL modulares y fragmentadas
     │   │   │   └── mapper.ts      # AniList DTO -> tipos de dominio
-    │   │   └── jikan/
-    │   │       ├── client.ts      # Cliente REST Jikan v4 con throttle
-    │   │       └── mapper.ts      # Jikan DTO -> tipos de dominio
-    │   └── mediaService.ts        # Fachada unificada que combina AniList + Jikan
+    │   │   ├── jikan/
+    │   │   │   ├── client.ts      # Cliente REST Jikan v4 con throttle y timeout 9 s
+    │   │   │   └── mapper.ts      # Jikan DTO -> tipos de dominio
+    │   │   └── news/
+    │   │       ├── client.ts      # Feed general CORS-safe (Ramen Para Dos + ANN)
+    │   │       └── mapper.ts      # Normalización UTC, Zod y sanitización HTML
+    │   └── mediaService.ts        # Fachada unificada que combina AniList, Jikan y Noticias
     ├── repositories/              # Capa de persistencia (Fase 1 -> Fase 2)
     │   ├── types.ts               # Interfaz LibraryRepository
     │   ├── indexedDb.ts           # Esquema y apertura de IndexedDB (idb)
@@ -376,16 +381,30 @@ export interface AiringScheduleItem {
   media: MediaSummary;
 }
 
+export type NewsLanguage = 'es' | 'en';
+export type NewsSourceId = 'ramenparados' | 'ann';
+
 export interface NewsItem {
   id: string;
   title: string;
   url: string;
-  date: string; // ISO-8601
+  date: string; // ISO-8601 UTC
   author: string | null;
   excerpt: string;
   imageUrl: string | null;
-  relatedMediaKey: string;
-  relatedMediaTitle: string;
+  relatedMediaKey?: string;
+  relatedMediaTitle?: string;
+  sourceId?: NewsSourceId;
+  sourceName?: string;
+  language?: NewsLanguage;
+  categories?: string[];
+}
+
+export interface GeneralNewsItem extends NewsItem {
+  sourceId: NewsSourceId;
+  sourceName: string;
+  language: NewsLanguage;
+  categories: string[];
 }
 
 export interface UserPreferences {
@@ -442,10 +461,10 @@ Cada hito produce un incremento funcional, visualmente pulido y verificable.
 - **Criterio de aceptación:** Los horarios se ajustan exactamente a la zona horaria del usuario y distinguen visualmente anime y donghua.
 
 ### Hito 7 — Recomendaciones y Noticias
-- En la ficha de detalle: pestañas de **Recomendaciones** (AniList + relaciones precuela/secuela) y **Noticias** (Jikan bajo demanda).
+- En la ficha de detalle: pestañas de **Recomendaciones** (AniList + relaciones precuela/secuela) y **Noticias** (Jikan bajo demanda con timeout defensivo de 9 s).
 - Vista dedicada de **Recomendaciones para ti** calculada a partir de los títulos favoritos/mejor puntuados del usuario (deduplicando los ya presentes en la biblioteca).
-- Vista de **Noticias** agregando de forma controlada y cacheada novedades de hasta los 5 títulos activos más recientes del usuario.
-- **Criterio de aceptación:** Navegación de recomendaciones sin duplicados ni bucles de peticiones; feed de noticias respetando estrictamente la cola de Jikan.
+- Vista global de **Noticias** (`/noticias`) alimentada por el proveedor CORS-safe bilingüe (**Ramen Para Dos** + **Anime News Network**), con filtros por idioma/medio, buscador local instantáneo, degradación parcial automática y caché de 1 h en IndexedDB.
+- **Criterio de aceptación:** Navegación de recomendaciones sin duplicados ni bucles de peticiones; feed general de noticias resiliente en español e inglés con sanitización HTML y caché persistente.
 
 ### Hito 8 — Pulido Visual, Rendimiento, Accesibilidad y PWA
 - Auditoría de animaciones (60 fps, `prefers-reduced-motion`, transiciones de vista y microinteracciones).

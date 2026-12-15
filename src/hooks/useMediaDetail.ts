@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { getEpisodesStaleTime, getMediaStaleTime, mediaQueryKeys } from '@/lib/queryClient';
+import {
+  STALE_TIMES,
+  getEpisodesStaleTime,
+  getMediaStaleTime,
+  mediaQueryKeys,
+} from '@/lib/queryClient';
 import {
   getEpisodeDetail,
   getMediaDetail,
   getMediaEpisodes,
+  getMediaNews,
   getMergedStreamingLinks,
 } from '@/services/mediaService';
 import type { EpisodeDetail, EpisodeListResult, EpisodeSummary } from '@/types/episode';
 import type { MediaItem, MediaReleaseStatus, StreamingLink } from '@/types/media';
+import type { NewsItem } from '@/types/news';
 
 export function useMediaDetail(anilistId: number | null) {
   const isValidId = anilistId !== null && Number.isInteger(anilistId) && anilistId > 0;
@@ -119,6 +126,36 @@ export function useEpisodeDetail({
           malId,
           episodeNumber: episode.number,
           fallbackSummary: episode,
+        },
+        signal,
+      );
+    },
+  });
+}
+
+export interface UseMediaNewsOptions {
+  media: MediaItem | null | undefined;
+  title: string;
+  enabled: boolean;
+}
+
+export function useMediaNews({ media, title, enabled }: UseMediaNewsOptions) {
+  const canLoadNews = Boolean(enabled && media && media.malId !== null);
+
+  return useQuery<NewsItem[]>({
+    queryKey: mediaQueryKeys.news(media?.key ?? 'none'),
+    enabled: canLoadNews,
+    staleTime: STALE_TIMES.NEWS,
+    queryFn: ({ signal }) => {
+      if (!media || media.malId === null) {
+        return Promise.resolve([]);
+      }
+      return getMediaNews(
+        {
+          mediaKey: media.key,
+          mediaTitle: title,
+          malId: media.malId,
+          category: media.category,
         },
         signal,
       );

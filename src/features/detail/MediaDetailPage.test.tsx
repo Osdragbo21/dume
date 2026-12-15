@@ -25,6 +25,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
     getMergedStreamingLinks: vi.fn(),
     getMediaEpisodes: vi.fn(),
     getEpisodeDetail: vi.fn(),
+    getMediaNews: vi.fn(),
   };
 });
 
@@ -158,6 +159,7 @@ describe('MediaDetailPage', () => {
   const getMergedLinksMock = vi.mocked(mediaService.getMergedStreamingLinks);
   const getEpisodesMock = vi.mocked(mediaService.getMediaEpisodes);
   const getEpisodeDetailMock = vi.mocked(mediaService.getEpisodeDetail);
+  const getNewsMock = vi.mocked(mediaService.getMediaNews);
 
   let repo: LocalLibraryRepository;
 
@@ -423,6 +425,8 @@ describe('MediaDetailPage', () => {
     });
 
     expect(screen.queryByRole('tab', { name: 'Episodios' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Relaciones y recs/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Noticias' })).toBeInTheDocument();
     expect(screen.getByText('Dónde leer')).toBeInTheDocument();
     expect(screen.getAllByText('140 caps').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('14 vols')).toBeInTheDocument();
@@ -443,5 +447,181 @@ describe('MediaDetailPage', () => {
     await waitFor(() => {
       expect(useLibraryStore.getState().entries[manga.key]?.progressVolumes).toBe(6);
     });
+  });
+
+  it('muestra Relaciones y recs sin peticiones extra, permite añadir rápido y reinicia tab + scroll al navegar', async () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    const sequelSummary = {
+      key: 'ANIME:182255',
+      anilistId: 182255,
+      malId: 59978,
+      category: 'ANIME' as const,
+      format: 'TV' as const,
+      releaseStatus: 'NOT_YET_RELEASED' as const,
+      titles: {
+        romaji: 'Sousou no Frieren 2nd Season',
+        english: 'Frieren Season 2',
+        native: null,
+      },
+      coverImage: {
+        large: 'https://cdn.example.com/s2.jpg',
+        extraLarge: 'https://cdn.example.com/s2-xl.jpg',
+        accentColor: null,
+      },
+      genres: ['Adventure', 'Fantasy'],
+      averageScore: null,
+      totalEpisodes: 12,
+      totalChapters: null,
+      nextAiring: null,
+    };
+
+    const recSummary = {
+      key: 'ANIME:101348',
+      anilistId: 101348,
+      malId: 37521,
+      category: 'ANIME' as const,
+      format: 'TV' as const,
+      releaseStatus: 'FINISHED' as const,
+      titles: { romaji: 'Vinland Saga', english: 'Vinland Saga', native: null },
+      coverImage: {
+        large: 'https://cdn.example.com/vinland.jpg',
+        extraLarge: 'https://cdn.example.com/vinland-xl.jpg',
+        accentColor: null,
+      },
+      genres: ['Action', 'Drama'],
+      averageScore: 88,
+      totalEpisodes: 24,
+      totalChapters: null,
+      nextAiring: null,
+    };
+
+    const anime = makeAnimeItem({
+      relations: [{ relationType: 'SEQUEL', media: sequelSummary }],
+      recommendations: [recSummary, recSummary],
+    });
+    const sequelDetail = makeAnimeItem({
+      key: 'ANIME:182255',
+      anilistId: 182255,
+      malId: 59978,
+      titles: sequelSummary.titles,
+      relations: [],
+      recommendations: [],
+    });
+
+    getDetailMock.mockImplementation(async (id) => {
+      if (id === 182255) return sequelDetail;
+      return anime;
+    });
+    getMergedLinksMock.mockResolvedValue(anime.streamingLinks);
+
+    renderDetail();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    const initialDetailCalls = getDetailMock.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('tab', { name: /Relaciones y recs/i }));
+
+    expect(screen.getByText('Obras relacionadas')).toBeInTheDocument();
+    expect(screen.getByText('Secuela')).toBeInTheDocument();
+    expect(screen.getByText('Recomendaciones similares')).toBeInTheDocument();
+    expect(screen.getAllByText('Vinland Saga')).toHaveLength(1);
+    expect(getDetailMock).toHaveBeenCalledTimes(initialDetailCalls);
+    expect(getNewsMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir Vinland Saga como Viendo' }));
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries['ANIME:101348']?.status).toBe('ACTIVE');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Vinland Saga');
+
+    scrollSpy.mockClear();
+    const sequelLink = screen.getByRole('link', { name: /Sousou no Frieren 2nd Season/i });
+    fireEvent.click(sequelLink);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren 2nd Season', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('tab', { name: 'Información' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    scrollSpy.mockRestore();
+  });
+
+  it('carga Noticias bajo demanda en Jikan y degrada en Donghua con malId: null', async () => {
+    const anime = makeAnimeItem();
+    getDetailMock.mockResolvedValue(anime);
+    getMergedLinksMock.mockResolvedValue(anime.streamingLinks);
+    getNewsMock.mockResolvedValue([
+      {
+        id: 'news-1',
+        title: 'Nuevo tráiler de la segunda temporada',
+        url: 'https://myanimelist.net/news/1',
+        date: '2026-03-10T12:00:00+00:00',
+        author: 'Redacción MAL',
+        excerpt: 'Se confirma el equipo de producción para el nuevo arco.',
+        imageUrl: null,
+        relatedMediaKey: anime.key,
+        relatedMediaTitle: 'Sousou no Frieren',
+      },
+    ]);
+
+    renderDetail();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    expect(getNewsMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Noticias' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Nuevo tráiler de la segunda temporada')).toBeInTheDocument();
+    });
+    expect(getNewsMock).toHaveBeenCalledTimes(1);
+
+    const headlineLink = screen.getByRole('link', {
+      name: 'Nuevo tráiler de la segunda temporada',
+    });
+    expect(headlineLink).toHaveAttribute('target', '_blank');
+    expect(headlineLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const donghua = makeAnimeItem({
+      key: 'DONGHUA:126403',
+      anilistId: 126403,
+      malId: null,
+      category: 'DONGHUA',
+      countryOfOrigin: 'CN',
+      titles: { romaji: 'Shiguang Dailiren', english: 'Link Click', native: null },
+    });
+    getDetailMock.mockResolvedValue(donghua);
+    getNewsMock.mockClear();
+
+    renderDetail('/detalle/donghua/126403');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Shiguang Dailiren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Noticias' })[1]!);
+
+    expect(screen.getByText('Noticias no disponibles para este título')).toBeInTheDocument();
+    expect(getNewsMock).not.toHaveBeenCalled();
   });
 });

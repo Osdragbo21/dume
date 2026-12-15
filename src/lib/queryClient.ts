@@ -19,6 +19,7 @@ export const STALE_TIMES = {
   EPISODES_FINISHED: 1000 * 60 * 60 * 24 * 7,
   RECOMMENDATIONS: 1000 * 60 * 60 * 24,
   NEWS: 1000 * 60 * 60 * 3,
+  GENERAL_NEWS: 1000 * 60 * 60,
   SCHEDULE: 1000 * 60 * 30,
   LIBRARY_BATCH_SYNC: 1000 * 60 * 45,
   SEARCH: 1000 * 60 * 10,
@@ -50,6 +51,9 @@ export const mediaQueryKeys = {
   episodeDetail: (malId: number, episode: number) =>
     ['media', 'episodeDetail', malId, episode] as const,
   news: (mediaKey: string) => ['media', 'news', mediaKey] as const,
+  generalNews: () => ['media', 'generalNews'] as const,
+  recommendations: (seedIds: readonly number[]) =>
+    ['media', 'recommendations', [...seedIds].sort((a, b) => a - b)] as const,
   schedule: (params: WeeklyScheduleParams) => ['media', 'schedule', params] as const,
 };
 
