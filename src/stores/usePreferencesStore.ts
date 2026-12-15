@@ -36,6 +36,7 @@ export interface PreferencesState extends UserPreferences {
   setTitleLanguage: (language: TitleLanguage) => void;
   setHideEpisodeSpoilers: (hide: boolean) => void;
   setDefaultLibraryView: (view: LibraryViewMode) => void;
+  applyPreferences: (preferences: UserPreferences) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
@@ -64,6 +65,16 @@ export const usePreferencesStore = create<PreferencesState>()(
       setHideEpisodeSpoilers: (hideEpisodeSpoilers) => set({ hideEpisodeSpoilers }),
 
       setDefaultLibraryView: (defaultLibraryView) => set({ defaultLibraryView }),
+
+      applyPreferences: (preferences) => {
+        applyThemeToDocument(preferences.theme);
+        set({
+          theme: preferences.theme,
+          titleLanguage: preferences.titleLanguage,
+          hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
+          defaultLibraryView: preferences.defaultLibraryView,
+        });
+      },
     }),
     {
       name: PREFERENCES_STORAGE_KEY,

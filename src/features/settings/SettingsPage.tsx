@@ -1,4 +1,4 @@
-import { Check, EyeOff, LayoutGrid, List, Monitor, Moon, Shield, Sun } from 'lucide-react';
+import { Check, EyeOff, LayoutGrid, List, Monitor, Moon, Sun } from 'lucide-react';
 import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge, CategoryBadge } from '@/components/ui/Badge';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { LibraryViewMode, ThemePreference, TitleLanguage } from '@/types/library';
+import { BackupSection } from './BackupSection';
 
 const THEME_OPTIONS: ReadonlyArray<{
   value: ThemePreference;
@@ -186,17 +187,8 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      {/* Respaldo JSON (Hito 2) */}
-      <section className="flex items-start gap-3 rounded-2xl border border-dashed border-line-strong bg-surface/60 p-5">
-        <Shield className="mt-0.5 size-5 shrink-0 text-accent" aria-hidden="true" />
-        <div className="space-y-1">
-          <h3 className="text-sm font-semibold text-ink">Respaldo y portabilidad JSON</h3>
-          <p className="text-xs leading-relaxed text-ink-secondary">
-            La exportación e importación validada con Zod (<code>schemaVersion: 1</code>) sobre
-            IndexedDB se habilitará en el Hito 2.
-          </p>
-        </div>
-      </section>
+      {/* Respaldo JSON */}
+      <BackupSection />
     </PageContainer>
   );
 }

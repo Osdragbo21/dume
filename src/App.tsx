@@ -4,6 +4,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell, PageContainer } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useLibraryHydration } from '@/hooks/useLibraryHydration';
 import { useThemeSync } from '@/hooks/useThemeSync';
 import { queryClient, queryPersistOptions } from '@/lib/queryClient';
 
@@ -31,6 +32,7 @@ function PageFallback() {
 
 function AppRoutes() {
   useThemeSync();
+  useLibraryHydration();
 
   return (
     <Routes>
