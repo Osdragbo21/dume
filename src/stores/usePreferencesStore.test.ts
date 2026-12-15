@@ -15,7 +15,6 @@ describe('usePreferencesStore', () => {
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
-      sidebarCollapsed: false,
     });
   });
 

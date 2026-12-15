@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#0B0E14" />
-  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#6366F1" stroke-opacity="0.35" stroke-width="2" />
+  <rect width="64" height="64" rx="16" fill="#071117" />
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="#38BDF8" stroke-opacity="0.38" stroke-width="2" />
   <path
     d="M20 17h13.5c9.665 0 16.5 6.45 16.5 15s-6.835 15-16.5 15H20V17Zm8 7v16h5.3c5.3 0 8.7-3.2 8.7-8s-3.4-8-8.7-8H28Z"
-    fill="url(#dume-grad)"
+    fill="url(#dume-crystal-grad)"
   />
   <defs>
-    <linearGradient id="dume-grad" x1="20" y1="17" x2="50" y2="47" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#818CF8" />
-      <stop offset="1" stop-color="#22D3EE" />
+    <linearGradient id="dume-crystal-grad" x1="20" y1="17" x2="50" y2="47" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8" />
+      <stop offset="1" stop-color="#2DD4A7" />
     </linearGradient>
   </defs>
 </svg>

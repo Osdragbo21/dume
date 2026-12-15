@@ -1,9 +1,10 @@
-import { CalendarDays } from 'lucide-react';
 import { useState } from 'react';
+import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { SplitMediaCard } from '@/components/media/SplitMediaCard';
 import { Badge } from '@/components/ui/Badge';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { Tabs, type TabItem } from '@/components/ui/Tabs';
+import { PREVIEW_SEASONAL_SPLIT } from '@/lib/previewData';
 
 type Weekday = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
 
@@ -21,11 +22,11 @@ export default function SchedulePage() {
   const [day, setDay] = useState<Weekday>('MON');
 
   return (
-    <div className="space-y-6">
+    <PageContainer className="space-y-6">
       <PageHeader
         title="Estrenos de la semana"
         subtitle="Calendario semanal en tu zona horaria local con cuenta regresiva para Anime y Donghua."
-        badge={<Badge>Hito 6</Badge>}
+        badge={<Badge variant="jade">Hito 6</Badge>}
       />
 
       <Tabs
@@ -36,11 +37,24 @@ export default function SchedulePage() {
         ariaLabel="Días de la semana"
       />
 
-      <EmptyState
-        icon={<CalendarDays className="size-7" aria-hidden="true" />}
-        title="Calendario semanal pendiente"
-        description="Los horarios de emisión reales vía airingSchedules de AniList se integrarán en el Hito 6 sin consultar endpoints externos durante el Hito 0."
-      />
-    </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {PREVIEW_SEASONAL_SPLIT.map((item) => (
+          <SplitMediaCard
+            key={`${day}-${item.id}`}
+            category={item.category}
+            title={item.title}
+            studio={item.studio}
+            airingLabel={item.airingLabel}
+            countdown={item.countdown}
+            sourceLabel={item.sourceLabel}
+            score={item.score}
+            rank={item.rank}
+            synopsis={item.synopsis}
+            genres={item.genres}
+            artStyle={item.artStyle}
+          />
+        ))}
+      </div>
+    </PageContainer>
   );
 }

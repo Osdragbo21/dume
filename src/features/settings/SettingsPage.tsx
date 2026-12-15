@@ -1,6 +1,7 @@
 import { Check, EyeOff, LayoutGrid, List, Monitor, Moon, Shield, Sun } from 'lucide-react';
+import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Badge } from '@/components/ui/Badge';
+import { Badge, CategoryBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -15,13 +16,13 @@ const THEME_OPTIONS: ReadonlyArray<{
   {
     value: 'dark',
     label: 'Oscuro',
-    description: 'Cinematic dark-first para destacar portadas.',
+    description: 'Abismo marino y azul cristalino sobre bosque nocturno.',
     icon: Moon,
   },
   {
     value: 'light',
     label: 'Claro',
-    description: 'Superficies limpias de alto contraste.',
+    description: 'Cielo luminoso y superficies de porcelana nítida.',
     icon: Sun,
   },
   {
@@ -58,20 +59,27 @@ export default function SettingsPage() {
   const setDefaultLibraryView = usePreferencesStore((state) => state.setDefaultLibraryView);
 
   return (
-    <div className="space-y-8">
+    <PageContainer className="space-y-8">
       <PageHeader
         title="Ajustes"
-        subtitle="Personaliza la apariencia de Dume y tus preferencias de lectura y visualización."
-        badge={<Badge variant="success">Tema activo</Badge>}
+        subtitle="Personaliza la atmósfera cristalina de Dume y tus preferencias de lectura y visualización."
+        badge={<Badge variant="jade">Fantasía Cristalina</Badge>}
       />
 
       {/* Apariencia */}
-      <section className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-ink">Apariencia</h2>
-          <p className="text-sm text-ink-secondary">
-            El tema seleccionado se guarda al instante y se aplica antes del primer renderizado.
-          </p>
+      <section className="space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-ink">Apariencia</h2>
+            <p className="text-sm text-ink-secondary">
+              El tema seleccionado se guarda al instante y se aplica antes del primer renderizado.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CategoryBadge category="ANIME" />
+            <CategoryBadge category="DONGHUA" />
+            <CategoryBadge category="MANGA" />
+          </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -136,7 +144,7 @@ export default function SettingsPage() {
 
         <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <EyeOff className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            <EyeOff className="mt-0.5 size-4 shrink-0 text-jade" aria-hidden="true" />
             <div>
               <p className="text-sm font-medium text-ink">Protección contra spoilers</p>
               <p className="text-xs text-ink-secondary">
@@ -157,9 +165,7 @@ export default function SettingsPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-ink">Vista predeterminada</p>
-            <p className="text-xs text-ink-secondary">
-              Modo inicial al abrir Mi Biblioteca.
-            </p>
+            <p className="text-xs text-ink-secondary">Modo inicial al abrir Mi Biblioteca.</p>
           </div>
           <div className="flex gap-2">
             {VIEW_OPTIONS.map((opt) => {
@@ -191,6 +197,6 @@ export default function SettingsPage() {
           </p>
         </div>
       </section>
-    </div>
+    </PageContainer>
   );
 }

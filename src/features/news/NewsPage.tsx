@@ -1,5 +1,6 @@
 import { Newspaper } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -8,7 +9,7 @@ export default function NewsPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="space-y-6">
+    <PageContainer className="space-y-6">
       <PageHeader
         title="Noticias"
         subtitle="Novedades editoriales agregadas de las series activas que sigues en tu biblioteca."
@@ -22,6 +23,6 @@ export default function NewsPage() {
         actionLabel="Volver al inicio"
         onAction={() => navigate('/')}
       />
-    </div>
+    </PageContainer>
   );
 }

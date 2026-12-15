@@ -31,14 +31,11 @@ export function applyThemeToDocument(theme: ThemePreference): void {
 }
 
 export interface PreferencesState extends UserPreferences {
-  sidebarCollapsed: boolean;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
   setTitleLanguage: (language: TitleLanguage) => void;
   setHideEpisodeSpoilers: (hide: boolean) => void;
   setDefaultLibraryView: (view: LibraryViewMode) => void;
-  toggleSidebarCollapsed: () => void;
-  setSidebarCollapsed: (collapsed: boolean) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
@@ -48,7 +45,6 @@ export const usePreferencesStore = create<PreferencesState>()(
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
-      sidebarCollapsed: false,
 
       setTheme: (theme) => {
         applyThemeToDocument(theme);
@@ -68,11 +64,6 @@ export const usePreferencesStore = create<PreferencesState>()(
       setHideEpisodeSpoilers: (hideEpisodeSpoilers) => set({ hideEpisodeSpoilers }),
 
       setDefaultLibraryView: (defaultLibraryView) => set({ defaultLibraryView }),
-
-      toggleSidebarCollapsed: () =>
-        set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-
-      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
     }),
     {
       name: PREFERENCES_STORAGE_KEY,

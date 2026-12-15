@@ -3,8 +3,8 @@ import { NavLink } from 'react-router';
 import { cn } from '@/lib/cn';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { ThemePreference } from '@/types/library';
+import { DumeMark } from './DumeMark';
 import { MOBILE_PRIMARY_NAV, MOBILE_SECONDARY_NAV } from './navItems';
-import { DumeMark } from './Sidebar';
 
 const THEME_LABELS: Record<ThemePreference, string> = {
   dark: 'Tema oscuro',

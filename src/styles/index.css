@@ -3,82 +3,151 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Dume Design Tokens
- * Cinematic Dark-First with clean, high-contrast Light Mode.
+ * Dume Design Tokens — Fantasía Cristalina
+ * Crystalline sky-azure, deep forest-abyss surfaces, emerald-jade accents & champagne-gold highlights.
  */
 :root {
-  --surface-canvas: #f6f7fb;
+  /* Superficies — Cielo luminoso y porcelana */
+  --surface-canvas: #f1f8fa;
   --surface-base: #ffffff;
-  --surface-elevated: #ffffff;
-  --surface-overlay: rgba(255, 255, 255, 0.86);
-  --surface-muted: #edf0f7;
+  --surface-elevated: #e6f3f7;
+  --surface-overlay: rgba(241, 248, 250, 0.84);
+  --surface-muted: #daebf0;
 
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  /* Tipografía */
+  --ink-primary: #0b1f2a;
+  --ink-secondary: #345363;
+  --ink-muted: #547282;
 
-  --line-subtle: rgba(15, 23, 42, 0.08);
-  --line-strong: rgba(15, 23, 42, 0.16);
+  /* Bordes */
+  --line-subtle: rgba(11, 31, 42, 0.09);
+  --line-strong: rgba(11, 31, 42, 0.18);
 
-  --brand-accent: #4f46e5;
-  --brand-accent-hover: #4338ca;
-  --brand-accent-soft: rgba(79, 70, 229, 0.12);
+  /* Acentos fantasía cristalina */
+  --brand-accent: #0374b5;
+  --brand-accent-hover: #025e94;
+  --brand-accent-soft: rgba(3, 116, 181, 0.12);
   --brand-on-accent: #ffffff;
 
-  --status-success: #059669;
-  --status-success-soft: rgba(5, 150, 105, 0.12);
-  --status-warning: #d97706;
-  --status-warning-soft: rgba(217, 119, 6, 0.12);
-  --status-danger: #dc2626;
-  --status-danger-soft: rgba(220, 38, 38, 0.12);
+  --brand-jade: #0d856a;
+  --brand-jade-hover: #0a6c56;
+  --brand-jade-soft: rgba(13, 133, 106, 0.12);
+  --brand-on-jade: #ffffff;
 
-  /* Categorías: Anime, Donghua, Manga */
-  --cat-anime-bg: rgba(79, 70, 229, 0.12);
-  --cat-anime-fg: #3730a3;
-  --cat-donghua-bg: rgba(14, 116, 144, 0.12);
-  --cat-donghua-fg: #0e7490;
-  --cat-manga-bg: rgba(190, 24, 93, 0.12);
-  --cat-manga-fg: #9d174d;
+  --brand-gold: #b7791f;
+  --brand-gold-soft: rgba(183, 121, 31, 0.12);
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(15, 23, 42, 0.1);
-  --shadow-elevated: 0 12px 32px -12px rgba(15, 23, 42, 0.18);
+  /* Estados semánticos */
+  --status-success: #0d856a;
+  --status-success-soft: rgba(13, 133, 106, 0.12);
+  --status-warning: #b7791f;
+  --status-warning-soft: rgba(183, 121, 31, 0.13);
+  --status-danger: #c53030;
+  --status-danger-soft: rgba(197, 48, 48, 0.11);
+
+  /* Categorías */
+  --cat-anime-bg: rgba(3, 116, 181, 0.12);
+  --cat-anime-fg: #035e93;
+  --cat-donghua-bg: rgba(13, 133, 106, 0.12);
+  --cat-donghua-fg: #0a6a54;
+  --cat-manga-bg: rgba(183, 121, 31, 0.13);
+  --cat-manga-fg: #8c5810;
+
+  /* Scrims para Hero y tarjetas divididas */
+  --hero-scrim-x: linear-gradient(
+    90deg,
+    #f1f8fa 0%,
+    rgba(241, 248, 250, 0.94) 40%,
+    rgba(241, 248, 250, 0.42) 74%,
+    transparent 100%
+  );
+  --hero-scrim-y: linear-gradient(
+    0deg,
+    #f1f8fa 0%,
+    rgba(241, 248, 250, 0.7) 34%,
+    transparent 100%
+  );
+  --aura-glow: radial-gradient(
+    60% 50% at 75% 20%,
+    rgba(56, 189, 248, 0.18),
+    rgba(45, 212, 167, 0.1) 45%,
+    transparent 75%
+  );
+
+  --shadow-card: 0 1px 2px rgba(11, 31, 42, 0.05), 0 10px 26px -14px rgba(11, 31, 42, 0.14);
+  --shadow-elevated: 0 16px 36px -14px rgba(11, 31, 42, 0.22);
 }
 
 .dark {
-  --surface-canvas: #090b10;
-  --surface-base: #10141d;
-  --surface-elevated: #171c28;
-  --surface-overlay: rgba(16, 20, 29, 0.84);
-  --surface-muted: #1e2433;
+  /* Superficies — Bosque nocturno y abismo cristalino */
+  --surface-canvas: #071117;
+  --surface-base: #0d1b23;
+  --surface-elevated: #132631;
+  --surface-overlay: rgba(7, 17, 23, 0.78);
+  --surface-muted: #1a3240;
 
-  --ink-primary: #f1f5f9;
-  --ink-secondary: #94a3b8;
-  --ink-muted: #64748b;
+  /* Tipografía */
+  --ink-primary: #edf7fa;
+  --ink-secondary: #9bb8c7;
+  --ink-muted: #7e9eb0;
 
-  --line-subtle: rgba(148, 163, 184, 0.12);
-  --line-strong: rgba(148, 163, 184, 0.24);
+  /* Bordes */
+  --line-subtle: rgba(148, 214, 235, 0.1);
+  --line-strong: rgba(148, 214, 235, 0.22);
 
-  --brand-accent: #818cf8;
-  --brand-accent-hover: #6366f1;
-  --brand-accent-soft: rgba(129, 140, 248, 0.16);
-  --brand-on-accent: #090b10;
+  /* Acentos fantasía cristalina */
+  --brand-accent: #38bdf8;
+  --brand-accent-hover: #56ccfa;
+  --brand-accent-soft: rgba(56, 189, 248, 0.16);
+  --brand-on-accent: #05131a;
 
-  --status-success: #34d399;
-  --status-success-soft: rgba(52, 211, 153, 0.14);
-  --status-warning: #fbbf24;
-  --status-warning-soft: rgba(251, 191, 36, 0.14);
+  --brand-jade: #2dd4a7;
+  --brand-jade-hover: #4ce0b8;
+  --brand-jade-soft: rgba(45, 212, 167, 0.15);
+  --brand-on-jade: #041914;
+
+  --brand-gold: #eab656;
+  --brand-gold-soft: rgba(234, 182, 86, 0.15);
+
+  /* Estados semánticos */
+  --status-success: #2dd4a7;
+  --status-success-soft: rgba(45, 212, 167, 0.15);
+  --status-warning: #eab656;
+  --status-warning-soft: rgba(234, 182, 86, 0.15);
   --status-danger: #f87171;
-  --status-danger-soft: rgba(248, 113, 113, 0.14);
+  --status-danger-soft: rgba(248, 113, 113, 0.15);
 
-  --cat-anime-bg: rgba(129, 140, 248, 0.16);
-  --cat-anime-fg: #c7d2fe;
-  --cat-donghua-bg: rgba(34, 211, 238, 0.15);
-  --cat-donghua-fg: #a5f3fc;
-  --cat-manga-bg: rgba(244, 114, 182, 0.15);
-  --cat-manga-fg: #fbcfe8;
+  /* Categorías */
+  --cat-anime-bg: rgba(56, 189, 248, 0.16);
+  --cat-anime-fg: #93ddff;
+  --cat-donghua-bg: rgba(45, 212, 167, 0.16);
+  --cat-donghua-fg: #7cf2cf;
+  --cat-manga-bg: rgba(234, 182, 86, 0.16);
+  --cat-manga-fg: #f5d28a;
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 28px -14px rgba(0, 0, 0, 0.65);
-  --shadow-elevated: 0 16px 40px -12px rgba(0, 0, 0, 0.75);
+  /* Scrims para Hero y tarjetas divididas */
+  --hero-scrim-x: linear-gradient(
+    90deg,
+    #071117 0%,
+    rgba(7, 17, 23, 0.92) 38%,
+    rgba(7, 17, 23, 0.36) 72%,
+    transparent 100%
+  );
+  --hero-scrim-y: linear-gradient(
+    0deg,
+    #071117 0%,
+    rgba(7, 17, 23, 0.74) 34%,
+    transparent 100%
+  );
+  --aura-glow: radial-gradient(
+    60% 50% at 75% 20%,
+    rgba(56, 189, 248, 0.16),
+    rgba(45, 212, 167, 0.11) 45%,
+    transparent 75%
+  );
+
+  --shadow-card: 0 2px 4px rgba(0, 0, 0, 0.45), 0 12px 30px -14px rgba(0, 0, 0, 0.72);
+  --shadow-elevated: 0 20px 44px -14px rgba(0, 0, 0, 0.82);
 }
 
 @theme inline {
@@ -102,6 +171,14 @@
   --color-accent-hover: var(--brand-accent-hover);
   --color-accent-soft: var(--brand-accent-soft);
   --color-on-accent: var(--brand-on-accent);
+
+  --color-jade: var(--brand-jade);
+  --color-jade-hover: var(--brand-jade-hover);
+  --color-jade-soft: var(--brand-jade-soft);
+  --color-on-jade: var(--brand-on-jade);
+
+  --color-gold: var(--brand-gold);
+  --color-gold-soft: var(--brand-gold-soft);
 
   --color-success: var(--status-success);
   --color-success-soft: var(--status-success-soft);
@@ -149,4 +226,13 @@
     background-color: var(--brand-accent-soft);
     color: var(--ink-primary);
   }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

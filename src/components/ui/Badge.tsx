@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import type { MediaCategory } from '@/types/media';
 
-export type BadgeVariant = 'default' | 'accent' | 'success' | 'warning' | 'danger';
+export type BadgeVariant = 'default' | 'accent' | 'jade' | 'gold' | 'success' | 'warning' | 'danger';
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
@@ -12,6 +12,8 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 const BADGE_VARIANT_CLASSES: Record<BadgeVariant, string> = {
   default: 'bg-muted-surface text-ink-secondary border-line',
   accent: 'bg-accent-soft text-accent border-accent/25',
+  jade: 'bg-jade-soft text-jade border-jade/25',
+  gold: 'bg-gold-soft text-gold border-gold/25',
   success: 'bg-success-soft text-success border-success/25',
   warning: 'bg-warning-soft text-warning border-warning/25',
   danger: 'bg-danger-soft text-danger border-danger/25',

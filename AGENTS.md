@@ -63,15 +63,22 @@ El cumplimiento de estas reglas es crítico para que la app gratuita no reciba e
 
 La aplicación debe sentirse como un producto editorial moderno y pulido, no como una tabla genérica de CRUD.
 
-### 4.1. Dirección Estética
-- **Cinematic Dark-First (con modo claro igual de cuidado):** Fondo oscuro profundo y superficies elevadas sutiles para que destaquen las portadas e ilustraciones; modo claro limpio y de alto contraste como alternativa completa.
-- **Jerarquía visual clara:** El arte (portadas con `aspect-[2/3]` consistente y banners con degradado legible) es protagonista; la tipografía, badges y controles acompañan sin competir.
+### 4.1. Dirección Estética (Fantasía Cristalina — Catálogo/Streaming Inmersivo)
+- **Atmósfera Fantasía Cristalina (Dark-First con modo claro luminoso):** Evita la estética de dashboard SaaS genérico (tarjetas de KPIs vacíos) o clones negro/naranja. El modo oscuro usa profundidades de bosque nocturno y abismo marino (`#071117` / `#0D1B23`), acento primario en azul cielo cristalino (`#38BDF8`), acento secundario y de progreso en verde jade/esmeralda (`#2DD4A7`) y un micro-acento dorado champán (`#EAB656`) reservado a puntuaciones y favoritos; el modo claro replica la misma atmósfera en cielos luminosos y porcelana (`#F1F8FA`, acentos `#0374B5` y `#0D856A`).
+- **Jerarquía visual tipo streaming:** Hero spotlight a ancho completo detrás de la barra superior translúcida, pósters `aspect-[2/3]` limpios sin bordes pesados y carruseles horizontales donde las portadas son protagonistas.
 - **Acento dinámico sutil:** En la ficha de detalle se puede usar `coverImage.accentColor` de AniList para un brillo ambiental suave o acento de barra, garantizando siempre contraste suficiente sobre texto.
-- **Identidad clara por categoría:** Distingue visualmente **Anime**, **Donghua** y **Manga** mediante badges sobrios y coherentes, sin sobrecargar las tarjetas.
+- **Identidad clara por categoría:** Distingue visualmente **Anime** (azul cielo cristalino), **Donghua** (verde jade/esmeralda) y **Manga** (dorado cálido) mediante badges sobrios y coherentes, sin sobrecargar las tarjetas.
 - **Idioma de la interfaz:** UI en español natural y conciso. Los títulos de las obras respetan la preferencia del usuario (`romaji`, `english`, `native`) con fallback automático si falta el idioma elegido.
 
-### 4.2. Experiencia de Usuario (UX)
-- **Fricción mínima al registrar progreso:** El botón `+1` episodio/capítulo debe estar accesible en 1 toque desde el Dashboard y la Biblioteca, con actualización optimista inmediata y opción de deshacer (*toast*) si se completa accidentalmente.
+### 4.2. Experiencia de Usuario (UX) y Patrones de Catálogo
+- **Patrones estructurales obligatorios:**
+  - `HeroSpotlight`: banner principal a ancho completo en Inicio con degradados legibles, sinopsis acotada, CTA directo e indicadores de slide.
+  - `MediaCarousel`: carruseles horizontales con scroll suave y enlace `Ver todo >`.
+  - `PosterCard`: tarjetas de póster `2:3` limpias para tendencias y catálogo; `ContinueCard` (`16:9` con barra de progreso en verde jade) para retomar progreso.
+  - `SplitMediaCard`: tarjeta dividida (póster izquierdo + cuenta regresiva, puntuación, géneros y sinopsis a la derecha) para temporada y estrenos.
+  - `MediaListRow`: vista de lista/ranking compacta para comparativas y biblioteca en modo lista.
+  - `EpisodeCard`: tarjeta `16:9` interactiva que muestra metadatos básicos en reposo y revela fecha/sinopsis al interactuar, respetando el escudo anti-spoilers.
+- **Fricción mínima al registrar progreso:** El botón `+1` episodio/capítulo debe estar accesible en 1 toque desde el Inicio (`ContinueCard`) y la Biblioteca, con actualización optimista inmediata y opción de deshacer (*toast*) si se completa accidentalmente.
 - **Protección contra spoilers:** En la lista de episodios, los resúmenes de episodios con `number > entry.progress` deben aparecer difuminados o colapsados por defecto cuando `hideEpisodeSpoilers` esté activo, con botón explícito para revelar.
 - **Cuatro estados obligatorios en toda vista con datos:**
   1. **Cargando:** *Skeleton loaders* con la misma geometría que el contenido final (evitar spinners centrados bloqueando toda la pantalla y evitar saltos de layout / CLS).
@@ -87,7 +94,7 @@ La aplicación debe sentirse como un producto editorial moderno y pulido, no com
 - **Sin listas gigantes animadas cuadro a cuadro:** En grids largos, limita el *stagger* a los primeros ítems visibles para que la interfaz se sienta instantánea.
 
 ### 4.4. Responsive y Accesibilidad (A11y)
-- **Navegación adaptativa:** Barra inferior fija en móvil (hasta 4–5 destinos principales) y barra lateral limpia en pantallas `lg+`.
+- **Navegación adaptativa:** Navbar superior translúcido (`TopNavbar`, efecto cristal sobre el hero al hacer scroll) en pantallas `lg+` y barra inferior fija en móvil (hasta 5 destinos principales + accesos secundarios en cabecera móvil).
 - **Objetivos táctiles:** Botones y controles interactivos de al menos `44x44px` en móvil.
 - **Accesibilidad básica obligatoria:** HTML semántico (`main`, `nav`, `article`, `button`), contraste mínimo WCAG AA, foco visible (`focus-visible:ring-2`) y `aria-label` en todo botón que solo muestre un icono.
 

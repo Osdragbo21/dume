@@ -195,13 +195,13 @@ dume/
     │   ├── useLibraryStore.ts     # Estado reactivo sincronizado con LibraryRepository
     │   └── usePreferencesStore.ts # Tema, idioma de títulos, filtro de spoilers
     ├── components/                # Componentes UI reutilizables y diseño base
-    │   ├── layout/                # AppShell, Sidebar, MobileBottomNav, PageHeader
+    │   ├── layout/                # AppShell, TopNavbar, DumeMark, MobileBottomNav, PageHeader
     │   ├── ui/                    # Button, Badge, Tabs, Modal, Skeleton, Toast, EmptyState
-    │   └── media/                 # MediaCard, ProgressControl, PlatformBadge, StatusPill
+    │   └── media/                 # HeroSpotlight, MediaCarousel, PosterCard, ContinueCard, SplitMediaCard, MediaListRow, EpisodeCard
     └── features/                  # Vistas y lógica específica por módulo funcional
-        ├── dashboard/             # Inicio: "Seguir viendo/leyendo", estrenos hoy, resumen
-        ├── library/               # Mi Biblioteca (tabs Anime/Donghua/Manga, filtros, orden)
-        ├── discover/              # Búsqueda global, tendencias y filtros avanzados
+        ├── dashboard/             # Inicio: HeroSpotlight, "Seguir viendo", carruseles y estrenos
+        ├── library/               # Mi Biblioteca (tabs Anime/Donghua/Manga, grid/lista, orden)
+        ├── discover/              # Búsqueda global, tendencias y vistas Pósters/Temporada/Ranking
         ├── detail/                # Ficha completa: info, dónde ver, episodios, recs, noticias
         ├── schedule/              # Calendario semanal interactivo con countdowns
         ├── recommendations/       # Recomendaciones personalizadas basadas en biblioteca
@@ -404,9 +404,9 @@ Cada hito produce un incremento funcional, visualmente pulido y verificable.
 
 ### Hito 0 — Scaffolding y Fundamentos del Sistema de Diseño
 - Inicializar proyecto con Vite + React + TypeScript (`strict`), Tailwind CSS v4, Framer Motion, React Router, TanStack Query, Zustand, Zod y Vitest.
-- Definir tokens visuales (paleta dark-first y light, tipografía, espaciados, radios, elevaciones) y presets de animación respetando `prefers-reduced-motion`.
-- Construir `AppShell` responsive (sidebar colapsable en desktop + bottom navigation en móvil) y componentes base (`Button`, `Badge`, `Skeleton`, `EmptyState`, `Tabs`).
-- **Criterio de aceptación:** Navegación responsive fluida entre rutas placeholder con tema oscuro/claro operativo y `build`/`lint`/`typecheck` limpios.
+- Definir tokens visuales (*Fantasía Cristalina* en azules cielo/glaciar y verde jade/esmeralda para modo oscuro y claro) y presets de animación respetando `prefers-reduced-motion`.
+- Construir `AppShell` inmersivo con `TopNavbar` translúcido en desktop + bottom navigation en móvil, componentes UI base (`Button`, `Badge`, `Skeleton`, `EmptyState`, `Tabs`) y componentes estructurales de catálogo (`HeroSpotlight`, `MediaCarousel`, `PosterCard`, `ContinueCard`, `SplitMediaCard`, `MediaListRow`, `EpisodeCard`).
+- **Criterio de aceptación:** Navegación responsive fluida entre rutas con tema oscuro/claro operativo, inicio estilo catálogo/streaming sin KPIs vacíos y `build`/`lint`/`typecheck` limpios.
 
 ### Hito 1 — Capa de APIs, Rate Limiter y Normalizadores
 - Implementar `rateLimiter.ts` (cola AniList consciente de headers + cola Jikan con throttle de 450 ms y backoff `429`).
@@ -421,23 +421,23 @@ Cada hito produce un incremento funcional, visualmente pulido y verificable.
 - **Criterio de aceptación:** Agregar, editar y eliminar entradas persiste tras recargar el navegador; exportar e importar restaura el estado exacto sin pérdida.
 
 ### Hito 3 — Descubrir y Búsqueda Unificada (Anime, Donghua y Manga)
-- Construir vista **Descubrir** con buscador con debounce (400 ms), filtro rápido por categoría (*Todos*, *Anime*, *Donghua*, *Manga*), género, estado de emisión y orden.
-- Tarjetas visuales ricas (`MediaCard`) con portada HD, badge de categoría, estado en biblioteca y botón de "Añadir rápido".
+- Construir vista **Descubrir** con buscador con debounce (400 ms), filtro rápido por categoría (*Todos*, *Anime*, *Donghua*, *Manga*), género, estado de emisión y selector de vista (`PosterCard`, `SplitMediaCard`, `MediaListRow`).
+- Tarjetas visuales ricas (`PosterCard`, `SplitMediaCard`) con portada HD, badge de categoría, estado en biblioteca y botón de "Añadir rápido".
 - **Criterio de aceptación:** El usuario puede buscar anime, donghua y manga, filtrar sin saturar la API y añadir títulos a su biblioteca con feedback animado inmediato.
 
-### Hito 4 — Mi Biblioteca y Dashboard de Seguimiento
-- Construir **Mi Biblioteca** con pestañas por categoría y estado, búsqueda local instantánea, vista grid/lista y control rápido `+1` episodio/capítulo con animación de progreso y autocompletado al llegar al total.
-- Construir **Dashboard (Inicio)** con sección "Continuar viendo/leyendo", estrenos de hoy de tus series seguidas y estadísticas rápidas.
+### Hito 4 — Mi Biblioteca y Inicio de Seguimiento
+- Construir **Mi Biblioteca** con pestañas por categoría y estado, búsqueda local instantánea, vista cuadrícula (`PosterCard`) / lista (`MediaListRow`) y control rápido `+1` episodio/capítulo con animación de progreso y autocompletado al llegar al total.
+- Conectar **Inicio** (`HeroSpotlight` + carruseles `ContinueCard`, tendencias y estrenos de tus series seguidas) con datos reales.
 - Implementar actualización en lote (*batch*) de metadatos de títulos en emisión al iniciar sesión (1 sola query GraphQL).
 - **Criterio de aceptación:** La biblioteca abre instantáneamente desde IndexedDB incluso sin conexión; el `+1` actualiza progreso, estado y fecha sin fricción.
 
 ### Hito 5 — Ficha de Detalle, Dónde Ver y Resúmenes de Episodios
-- Construir vista de **Detalle** con cabecera cinematográfica (banner + acento dinámico del `coverImage.color`), control de seguimiento integrado y enlaces **Dónde ver / leer** combinando AniList + Jikan.
-- Implementar pestaña **Episodios** con listado paginado, etiquetas *Filler*/*Recap*, carga perezosa de sinopsis al expandir y **protección anti-spoilers** (oculta resúmenes de episodios superiores al progreso del usuario hasta que pulse "Mostrar").
+- Construir vista de **Detalle** con cabecera cinematográfica a ancho completo (banner + acento dinámico del `coverImage.color`), control de seguimiento integrado y enlaces **Dónde ver / leer** combinando AniList + Jikan.
+- Implementar pestaña **Episodios** con `EpisodeCard` interactivo paginado, etiquetas *Filler*/*Recap*, carga perezosa de sinopsis al expandir/revelar y **protección anti-spoilers** (oculta resúmenes de episodios superiores al progreso del usuario hasta que pulse "Revelar sinopsis").
 - **Criterio de aceptación:** Ficha completa y fluida tanto para títulos con `malId` como para donghua sin `malId` (degradación limpia).
 
 ### Hito 6 — Estrenos de la Semana (Calendario)
-- Construir **Calendario Semanal** (Lunes–Domingo en hora local) usando `airingSchedules` de AniList.
+- Construir **Calendario Semanal** (Lunes–Domingo en hora local) usando `airingSchedules` de AniList y `SplitMediaCard`.
 - Añadir filtros (*Solo mi biblioteca*, *Anime*, *Donghua*), indicador de día actual, cuenta regresiva en vivo y acceso directo a la ficha o plataforma.
 - **Criterio de aceptación:** Los horarios se ajustan exactamente a la zona horaria del usuario y distinguen visualmente anime y donghua.
 

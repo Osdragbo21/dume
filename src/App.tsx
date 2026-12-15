@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { AppShell } from '@/components/layout/AppShell';
+import { AppShell, PageContainer } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useThemeSync } from '@/hooks/useThemeSync';
 import { queryClient } from '@/lib/queryClient';
@@ -17,13 +17,15 @@ const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 
 function PageFallback() {
   return (
-    <div className="space-y-6" aria-label="Cargando vista">
-      <div className="space-y-2 border-b border-line pb-5">
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-4 w-80 max-w-full" />
+    <PageContainer className="space-y-6">
+      <div aria-label="Cargando vista" className="space-y-6">
+        <div className="space-y-2 border-b border-line pb-5">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-4 w-80 max-w-full" />
+        </div>
+        <Skeleton rounded="xl" className="h-52 w-full" />
       </div>
-      <Skeleton rounded="xl" className="h-52 w-full" />
-    </div>
+    </PageContainer>
   );
 }
 
