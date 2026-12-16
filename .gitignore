@@ -38,3 +38,6 @@ Thumbs.db
 # Local visual references
 Visual/
 visual/
+
+# Firebase
+.firebase/

@@ -141,9 +141,9 @@ Sin reescribir componentes ni lógica de dominio, cada entidad persistida en Fas
 - **Clave determinista:** `id = "${category}:${anilistId}"` (evita duplicados al fusionar dispositivos).
 - **Metadatos de sincronización incluidos desde el día 1:** `createdAt`, `updatedAt` (ISO-8601 UTC), `deletedAt` (*soft delete* para propagar borrados), y `syncStatus` (`'local' | 'synced' | 'pending'`).
 - **Transición en Fase 2:**
-  1. Incorporar backend ligero (ej. **Supabase** con PostgreSQL + Auth + Row Level Security, o API propia en Node/Cloudflare Workers + Postgres).
+  1. Incorporar backend con **Firebase Auth + Cloud Firestore** (con reglas de seguridad por usuario).
   2. Implementar `RemoteLibraryRepository` y un `HybridSyncRepository` (escritura optimista local en IndexedDB + sincronización en segundo plano con resolución *Last-Write-Wins* usando `updatedAt`).
-  3. Opcionalmente, añadir un **Edge Cache Proxy** (ej. Cloudflare Workers) frente a AniList y Jikan para compartir caché entre usuarios y blindar la app contra límites de IP.
+  3. Desplegar el frontend SPA + PWA mediante **Firebase Hosting** (`firebase.json`) y evaluar un **Edge Cache Proxy** (ej. Cloud Functions / Cloudflare Workers) si el volumen de tráfico compartiera límites de AniList/Jikan.
 
 ---
 
@@ -468,11 +468,11 @@ Cada hito produce un incremento funcional, visualmente pulido y verificable.
 
 ### Hito 8 — Pulido Visual, Rendimiento, Accesibilidad y PWA
 - Auditoría de animaciones (60 fps, `prefers-reduced-motion`, transiciones de vista y microinteracciones).
-- Optimización de imágenes (lazy loading, aspect-ratio estable sin CLS), code-splitting por ruta y soporte PWA instalable para experiencia tipo app en móvil.
+- Optimización de imágenes (lazy loading, aspect-ratio estable sin CLS), code-splitting por ruta, soporte PWA instalable para experiencia tipo app en móvil y configuración de despliegue oficial en **Firebase Hosting** (`firebase.json`).
 - Auditoría de accesibilidad (navegación por teclado, contraste AA, etiquetas ARIA).
 - **Criterio de aceptación:** Lighthouse alto en Performance/Accessibility/Best Practices y experiencia responsive impecable en móvil y desktop.
 
 ### Hito 9 (Fase 2) — Backend, Autenticación y Sincronización Multi-dispositivo
-- Conectar backend (ej. Supabase Auth + PostgreSQL) implementando `RemoteLibraryRepository` + `HybridSyncRepository`.
+- Conectar **Firebase Auth + Cloud Firestore** implementando `RemoteLibraryRepository` + `HybridSyncRepository`.
 - Sincronización bidireccional basada en `updatedAt` y `deletedAt`, manteniendo el modo *local-first* offline.
 - Evaluar incorporación de Edge Cache Proxy para consultas compartidas de AniList/Jikan.
