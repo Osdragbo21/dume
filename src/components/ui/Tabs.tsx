@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { pillSpring } from '@/lib/motion';
 
@@ -54,7 +54,7 @@ export function Tabs<T extends string>({
             )}
           >
             {isActive ? (
-              <motion.span
+              <m.span
                 layoutId={layoutId}
                 transition={pillSpring}
                 aria-hidden="true"

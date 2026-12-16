@@ -3,6 +3,7 @@ import { m } from 'framer-motion';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '@/lib/cn';
 import { pageTransition } from '@/lib/motion';
+import { AppStatusBanner } from './AppStatusBanner';
 import { MobileBottomNav, MobileHeader } from './MobileBottomNav';
 import { TopNavbar } from './TopNavbar';
 
@@ -19,10 +20,7 @@ export function PageContainer({
 }) {
   return (
     <div
-      className={cn(
-        'mx-auto w-full max-w-[1400px] px-4 pt-5 sm:px-6 lg:px-8 lg:pt-24',
-        className,
-      )}
+      className={cn('mx-auto w-full max-w-[1400px] px-4 pt-5 sm:px-6 lg:px-8 lg:pt-24', className)}
     >
       {children}
     </div>
@@ -34,20 +32,23 @@ export function AppShell() {
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-canvas text-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-xl focus:border focus:border-accent focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-elevated focus:outline-none focus:ring-2 focus:ring-accent"
+      >
+        Saltar al contenido principal
+      </a>
+
       <TopNavbar />
       <MobileHeader />
 
-      <main className="flex-1 pb-24 lg:pb-14">
-        <m.div
-          key={location.pathname}
-          variants={pageTransition}
-          initial="hidden"
-          animate="visible"
-        >
+      <main id="main-content" tabIndex={-1} className="flex-1 pb-24 focus:outline-none lg:pb-14">
+        <m.div key={location.pathname} variants={pageTransition} initial="hidden" animate="visible">
           <Outlet />
         </m.div>
       </main>
 
+      <AppStatusBanner />
       <MobileBottomNav />
     </div>
   );

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { PWA_THEME_COLOR_DARK, PWA_THEME_COLOR_LIGHT } from '@/lib/pwaConfig';
 import type {
   LibraryViewMode,
   ThemePreference,
@@ -21,13 +22,18 @@ export function resolveIsDark(theme: ThemePreference): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-/** Applies the resolved theme class and color-scheme to the document root. */
+/** Applies the resolved theme class, color-scheme, and PWA theme-color to the document root. */
 export function applyThemeToDocument(theme: ThemePreference): void {
   if (typeof document === 'undefined') return;
   const isDark = resolveIsDark(theme);
   const root = document.documentElement;
   root.classList.toggle('dark', isDark);
   root.style.colorScheme = isDark ? 'dark' : 'light';
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', isDark ? PWA_THEME_COLOR_DARK : PWA_THEME_COLOR_LIGHT);
+  }
 }
 
 export interface PreferencesState extends UserPreferences {

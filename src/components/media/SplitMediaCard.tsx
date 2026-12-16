@@ -62,6 +62,7 @@ export function SplitMediaCard({
           src={imageUrl}
           alt={title}
           loading="lazy"
+          decoding="async"
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />
       ) : (
@@ -101,12 +102,14 @@ export function SplitMediaCard({
       {to ? (
         <Link
           to={to}
-          className="relative block min-h-[210px] overflow-hidden bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          className="relative block aspect-[2/3] min-h-[210px] overflow-hidden bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
           {posterContent}
         </Link>
       ) : (
-        <div className="relative min-h-[210px] overflow-hidden bg-elevated">{posterContent}</div>
+        <div className="relative aspect-[2/3] min-h-[210px] overflow-hidden bg-elevated">
+          {posterContent}
+        </div>
       )}
 
       {/* Columna derecha: Cuenta regresiva, valoración, sinopsis y géneros */}

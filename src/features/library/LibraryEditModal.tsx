@@ -1,7 +1,8 @@
 import { AnimatePresence, m } from 'framer-motion';
 import { Heart, Trash2, X } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/lib/cn';
 import { formatTrackStatus } from '@/lib/media';
 import { MOTION_DURATION, easeOutCurve } from '@/lib/motion';
@@ -37,12 +38,15 @@ interface LibraryEditDialogProps {
 }
 
 function LibraryEditDialog({ entry, title, onClose, onSave, onRemove }: LibraryEditDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<TrackStatus>(entry.status);
   const [progress, setProgress] = useState(entry.progress);
   const [score, setScore] = useState<number | null>(entry.score);
   const [isFavorite, setIsFavorite] = useState(entry.isFavorite);
   const [notes, setNotes] = useState(entry.notes);
   const [isSaving, setIsSaving] = useState(false);
+
+  useFocusTrap(dialogRef, true);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -106,6 +110,8 @@ function LibraryEditDialog({ entry, title, onClose, onSave, onRemove }: LibraryE
       onClick={onClose}
     >
       <m.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="library-edit-modal-title"
@@ -113,7 +119,7 @@ function LibraryEditDialog({ entry, title, onClose, onSave, onRemove }: LibraryE
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 8, scale: 0.98 }}
         transition={{ duration: MOTION_DURATION.fast, ease: easeOutCurve }}
-        className="w-full max-w-lg rounded-2xl border border-line-strong bg-surface p-5 shadow-elevated sm:p-6"
+        className="w-full max-w-lg rounded-2xl border border-line-strong bg-surface p-5 shadow-elevated focus:outline-none sm:p-6"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-line pb-4">

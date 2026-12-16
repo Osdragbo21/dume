@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { BookmarkCheck, Monitor, Moon, Search, Settings, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
@@ -83,7 +83,7 @@ export function TopNavbar() {
                 {({ isActive }) => (
                   <>
                     {isActive ? (
-                      <motion.span
+                      <m.span
                         layoutId="topnav-active-pill"
                         transition={pillSpring}
                         aria-hidden="true"

@@ -87,6 +87,8 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
           <img
             src={slide.imageUrl}
             alt=""
+            decoding="async"
+            fetchPriority="high"
             className="h-full w-full scale-105 object-cover object-top opacity-45"
           />
         ) : null}
@@ -200,12 +202,16 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
                     aria-selected={selected}
                     aria-label={`Mostrar ${item.title}`}
                     onClick={() => setActiveIndex(idx)}
-                    className={cn(
-                      'h-1.5 rounded-full cursor-pointer transition-[width,background-color] duration-200',
-                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                      selected ? 'w-8 bg-accent' : 'w-4 bg-ink-muted/45 hover:bg-ink-secondary',
-                    )}
-                  />
+                    className="inline-flex min-h-11 items-center px-0.5 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'block h-1.5 rounded-full transition-[width,background-color] duration-200',
+                        selected ? 'w-8 bg-accent' : 'w-4 bg-ink-muted/45 hover:bg-ink-secondary',
+                      )}
+                    />
+                  </button>
                 );
               })}
             </div>

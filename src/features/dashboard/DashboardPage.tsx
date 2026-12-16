@@ -110,12 +110,14 @@ export default function DashboardPage() {
     <div className="space-y-12">
       {isTrendingLoading ? (
         <div aria-label="Cargando destacados" className="w-full">
+          <h1 className="sr-only">Dume — Inicio</h1>
           <Skeleton rounded="sm" className="min-h-[58vh] w-full rounded-none lg:min-h-[70vh]" />
         </div>
       ) : heroSlides.length > 0 ? (
         <HeroSpotlight slides={heroSlides} />
       ) : (
         <section className="mx-auto w-full max-w-[1400px] px-4 pt-6 sm:px-6 lg:px-8 lg:pt-24">
+          <h1 className="sr-only">Dume — Inicio</h1>
           <EmptyState
             icon={<AlertTriangle className="size-6" aria-hidden="true" />}
             title="No pudimos cargar los destacados"

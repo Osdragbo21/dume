@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
@@ -83,7 +83,7 @@ function renderSchedule() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <LazyMotion features={domAnimation}>
+      <LazyMotion features={domMax} strict>
         <MemoryRouter initialEntries={['/estrenos']}>
           <Routes>
             <Route path="/estrenos" element={<SchedulePage />} />

@@ -40,6 +40,8 @@ export function MediaDetailHero({ media, titleLanguage }: MediaDetailHeroProps) 
           src={backdropUrl}
           alt=""
           aria-hidden="true"
+          decoding="async"
+          fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover object-center opacity-30"
         />
       ) : null}
@@ -78,7 +80,8 @@ export function MediaDetailHero({ media, titleLanguage }: MediaDetailHeroProps) 
               <img
                 src={posterUrl}
                 alt={title}
-                loading="lazy"
+                decoding="async"
+                fetchPriority="high"
                 className="h-full w-full object-cover"
               />
             ) : null}

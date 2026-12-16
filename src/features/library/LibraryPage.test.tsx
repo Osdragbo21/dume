@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
@@ -64,7 +64,7 @@ function makeLibraryEntry(overrides: Partial<LibraryEntry> = {}): LibraryEntry {
 
 function renderLibrary() {
   return render(
-    <LazyMotion features={domAnimation}>
+    <LazyMotion features={domMax} strict>
       <MemoryRouter initialEntries={['/biblioteca']}>
         <Routes>
           <Route path="/biblioteca" element={<LibraryPage />} />

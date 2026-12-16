@@ -55,12 +55,14 @@ export function ContinueCard({
             alt=""
             aria-hidden="true"
             loading="lazy"
+            decoding="async"
             className="absolute inset-0 h-full w-full scale-110 object-cover opacity-45 blur-md"
           />
           <img
             src={imageUrl}
             alt={seriesTitle}
             loading="lazy"
+            decoding="async"
             className="relative h-full w-full object-cover object-top"
           />
         </>
@@ -104,8 +106,8 @@ export function ContinueCard({
         className="absolute inset-x-0 bottom-0 h-1 bg-muted-surface/90"
       >
         <div
-          className="h-full bg-jade transition-[width] duration-300"
-          style={{ width: `${ratio}%` }}
+          className="h-full w-full origin-left bg-jade transition-transform duration-300"
+          style={{ transform: `scaleX(${ratio / 100})` }}
         />
       </div>
     </div>

@@ -17,7 +17,7 @@
   /* Tipografía */
   --ink-primary: #0b1f2a;
   --ink-secondary: #345363;
-  --ink-muted: #547282;
+  --ink-muted: #476474;
 
   /* Bordes */
   --line-subtle: rgba(11, 31, 42, 0.09);
@@ -34,14 +34,14 @@
   --brand-jade-soft: rgba(13, 133, 106, 0.12);
   --brand-on-jade: #ffffff;
 
-  --brand-gold: #b7791f;
-  --brand-gold-soft: rgba(183, 121, 31, 0.12);
+  --brand-gold: #945f0f;
+  --brand-gold-soft: rgba(148, 95, 15, 0.12);
 
   /* Estados semánticos */
   --status-success: #0d856a;
   --status-success-soft: rgba(13, 133, 106, 0.12);
-  --status-warning: #b7791f;
-  --status-warning-soft: rgba(183, 121, 31, 0.13);
+  --status-warning: #945f0f;
+  --status-warning-soft: rgba(148, 95, 15, 0.13);
   --status-danger: #c53030;
   --status-danger-soft: rgba(197, 48, 48, 0.11);
 
@@ -61,12 +61,7 @@
     rgba(241, 248, 250, 0.42) 74%,
     transparent 100%
   );
-  --hero-scrim-y: linear-gradient(
-    0deg,
-    #f1f8fa 0%,
-    rgba(241, 248, 250, 0.7) 34%,
-    transparent 100%
-  );
+  --hero-scrim-y: linear-gradient(0deg, #f1f8fa 0%, rgba(241, 248, 250, 0.7) 34%, transparent 100%);
   --aura-glow: radial-gradient(
     60% 50% at 75% 20%,
     rgba(56, 189, 248, 0.18),
@@ -133,12 +128,7 @@
     rgba(7, 17, 23, 0.36) 72%,
     transparent 100%
   );
-  --hero-scrim-y: linear-gradient(
-    0deg,
-    #071117 0%,
-    rgba(7, 17, 23, 0.74) 34%,
-    transparent 100%
-  );
+  --hero-scrim-y: linear-gradient(0deg, #071117 0%, rgba(7, 17, 23, 0.74) 34%, transparent 100%);
   --aura-glow: radial-gradient(
     60% 50% at 75% 20%,
     rgba(56, 189, 248, 0.16),

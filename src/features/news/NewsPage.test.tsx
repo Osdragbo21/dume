@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RateLimitError } from '@/services/api/rateLimiter';
@@ -43,7 +43,7 @@ function renderNewsPage() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <LazyMotion features={domAnimation}>
+      <LazyMotion features={domMax} strict>
         <MemoryRouter initialEntries={['/noticias']}>
           <Routes>
             <Route path="/noticias" element={<NewsPage />} />

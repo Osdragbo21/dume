@@ -43,7 +43,10 @@ export function StreamingLinksSection({
                 <img
                   src={link.icon}
                   alt=""
+                  width={16}
+                  height={16}
                   loading="lazy"
+                  decoding="async"
                   className="size-4 rounded-sm object-contain"
                 />
               ) : (

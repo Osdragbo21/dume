@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { TopNavbar } from '@/components/layout/TopNavbar';
@@ -16,6 +16,7 @@ const TEST_HERO_SLIDES: readonly HeroSpotlightSlide[] = [
     synopsis: 'Aventura fantástica tras derrotar al Rey Demonio.',
     ctaLabel: 'Ver ficha',
     ctaTo: '/detalle/anime/154587',
+    imageUrl: 'https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587.jpg',
     artStyle: 'linear-gradient(135deg, #071117, #0e3a52)',
   },
   {
@@ -33,7 +34,7 @@ const TEST_HERO_SLIDES: readonly HeroSpotlightSlide[] = [
 
 function renderWithRouter(ui: React.ReactElement) {
   return render(
-    <LazyMotion features={domAnimation}>
+    <LazyMotion features={domMax} strict>
       <MemoryRouter>{ui}</MemoryRouter>
     </LazyMotion>,
   );
@@ -50,9 +51,13 @@ describe('Streaming/Catalog components', () => {
   });
 
   it('renders HeroSpotlight and cycles slides when clicking Siguiente diapositiva', () => {
-    renderWithRouter(<HeroSpotlight slides={TEST_HERO_SLIDES} />);
+    const { container } = renderWithRouter(<HeroSpotlight slides={TEST_HERO_SLIDES} />);
 
     expect(screen.getByRole('heading', { name: TEST_HERO_SLIDES[0]?.title })).toBeInTheDocument();
+    const heroImages = container.querySelectorAll('img');
+    expect(heroImages).toHaveLength(1);
+    expect(heroImages[0]).toHaveAttribute('fetchpriority', 'high');
+    expect(heroImages[0]).toHaveAttribute('decoding', 'async');
 
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente diapositiva' }));
     expect(screen.getByRole('heading', { name: TEST_HERO_SLIDES[1]?.title })).toBeInTheDocument();

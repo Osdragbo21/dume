@@ -145,6 +145,7 @@ export function EpisodeCard({
             src={imageUrl}
             alt={`E${number} — ${title}`}
             loading="lazy"
+            decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (
@@ -255,7 +256,7 @@ export function EpisodeCard({
                   href={streamUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-line bg-elevated px-2.5 text-xs font-medium text-ink-secondary hover:border-accent/50 hover:text-accent transition-colors"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-line bg-elevated px-2.5 text-xs font-medium text-ink-secondary hover:border-accent/50 hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <span>Enlace</span>
                   <ExternalLink className="size-3" aria-hidden="true" />

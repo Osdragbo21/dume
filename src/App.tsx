@@ -1,5 +1,5 @@
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { LazyMotion, MotionConfig, domAnimation } from 'framer-motion';
+import { LazyMotion, MotionConfig, domMax } from 'framer-motion';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell, PageContainer } from '@/components/layout/AppShell';
@@ -113,7 +113,7 @@ function AppRoutes() {
 export function App() {
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={queryPersistOptions}>
-      <LazyMotion features={domAnimation}>
+      <LazyMotion features={domMax} strict>
         <MotionConfig reducedMotion="user">
           <BrowserRouter>
             <AppRoutes />

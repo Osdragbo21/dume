@@ -52,7 +52,13 @@ export function MediaListRow({
     <>
       <div className="h-16 w-11 shrink-0 overflow-hidden rounded-lg bg-elevated ring-1 ring-line">
         {imageUrl ? (
-          <img src={imageUrl} alt={title} loading="lazy" className="h-full w-full object-cover" />
+          <img
+            src={imageUrl}
+            alt={title}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div aria-hidden="true" className="h-full w-full" style={{ background: artStyle }} />
         )}

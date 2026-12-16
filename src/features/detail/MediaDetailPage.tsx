@@ -312,6 +312,7 @@ export default function MediaDetailPage() {
   if (parsedId === null) {
     return (
       <PageContainer>
+        <h1 className="sr-only">Detalle de obra</h1>
         <EmptyState
           icon={<Compass className="size-7" aria-hidden="true" />}
           title="Identificador de obra no válido"
@@ -324,7 +325,12 @@ export default function MediaDetailPage() {
   }
 
   if (detailQuery.isLoading) {
-    return <MediaDetailSkeleton />;
+    return (
+      <>
+        <h1 className="sr-only">Cargando ficha de obra</h1>
+        <MediaDetailSkeleton />
+      </>
+    );
   }
 
   if (detailQuery.isError) {
@@ -368,6 +374,7 @@ export default function MediaDetailPage() {
   if (!detailQuery.data) {
     return (
       <PageContainer>
+        <h1 className="sr-only">Detalle de obra</h1>
         <EmptyState
           icon={<Compass className="size-7" aria-hidden="true" />}
           title="Obra no encontrada"

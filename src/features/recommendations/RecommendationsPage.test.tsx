@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { LazyMotion, domAnimation } from 'framer-motion';
+import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
@@ -108,7 +108,7 @@ function renderRecommendationsPage() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <LazyMotion features={domAnimation}>
+      <LazyMotion features={domMax} strict>
         <MemoryRouter initialEntries={['/para-ti']}>
           <Routes>
             <Route path="/para-ti" element={<RecommendationsPage />} />
