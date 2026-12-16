@@ -6,9 +6,11 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useEpisodeDetail, useMediaEpisodes } from '@/hooks/useMediaDetail';
 import { RateLimitError } from '@/services/api/rateLimiter';
+import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import type { EpisodeSummary } from '@/types/episode';
 import type { LibraryEntry } from '@/types/library';
 import type { MediaItem } from '@/types/media';
+import { EpisodePlayerModal } from './EpisodePlayerModal';
 import { formatEpisodeDate, formatEpisodeDuration } from './detailHelpers';
 
 export interface MediaEpisodesTabProps {
@@ -26,6 +28,7 @@ interface DetailEpisodeItemProps {
   userProgress: number;
   hideEpisodeSpoilers: boolean;
   onMarkWatched: (episodeNumber: number) => void;
+  onPlayEpisode?: (episodeNumber: number) => void;
 }
 
 function DetailEpisodeItem({
@@ -35,6 +38,7 @@ function DetailEpisodeItem({
   userProgress,
   hideEpisodeSpoilers,
   onMarkWatched,
+  onPlayEpisode,
 }: DetailEpisodeItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -66,6 +70,7 @@ function DetailEpisodeItem({
       hasDetailedSynopsis={episode.hasDetailedSynopsis}
       onToggleExpand={() => setIsExpanded((prev) => !prev)}
       onMarkWatched={onMarkWatched}
+      onPlayEpisode={onPlayEpisode}
     />
   );
 }
@@ -78,6 +83,9 @@ export function MediaEpisodesTab({
   onMarkEpisodeWatched,
 }: MediaEpisodesTabProps) {
   const [page, setPage] = useState(1);
+  const [playingEpisodeNumber, setPlayingEpisodeNumber] = useState<number | null>(null);
+  const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
+  const canPlayExternal = Boolean(externalBaseUrl) && media.category !== 'MANGA';
 
   const episodesQuery = useMediaEpisodes({
     media,
@@ -190,6 +198,7 @@ export function MediaEpisodesTab({
             userProgress={entry?.progress ?? 0}
             hideEpisodeSpoilers={hideEpisodeSpoilers}
             onMarkWatched={onMarkEpisodeWatched}
+            onPlayEpisode={canPlayExternal ? setPlayingEpisodeNumber : undefined}
           />
         ))}
       </div>
@@ -219,6 +228,17 @@ export function MediaEpisodesTab({
           </Button>
         </div>
       ) : null}
+
+      <EpisodePlayerModal
+        isOpen={playingEpisodeNumber !== null}
+        media={media}
+        seriesTitle={seriesTitle}
+        initialEpisode={playingEpisodeNumber ?? 1}
+        fallbackEpisodes={episodes}
+        entry={entry}
+        onClose={() => setPlayingEpisodeNumber(null)}
+        onMarkEpisodeWatched={onMarkEpisodeWatched}
+      />
     </div>
   );
 }

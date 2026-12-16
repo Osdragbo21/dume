@@ -46,7 +46,7 @@ export function Toast({ toast, onDismiss, durationMs = 3600 }: ToastProps) {
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6">
+    <div className="pointer-events-none fixed inset-x-4 bottom-20 z-[60] flex justify-center sm:inset-x-auto sm:bottom-6 sm:right-6">
       <AnimatePresence mode="wait">
         {toast ? (
           <m.div

@@ -1,0 +1,319 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LazyMotion, domMax } from 'framer-motion';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/services/api/rateLimiter';
+import * as mediaService from '@/services/mediaService';
+import type * as MediaServiceModule from '@/services/mediaService';
+import { resetExternalSourceStore, useExternalSourceStore } from '@/stores/useExternalSourceStore';
+import type { MediaItem } from '@/types/media';
+import { EpisodePlayerModal } from './EpisodePlayerModal';
+
+const hlsLoadSourceMock = vi.fn();
+const hlsAttachMediaMock = vi.fn();
+const hlsDestroyMock = vi.fn();
+const hlsOnMock = vi.fn();
+
+vi.mock('hls.js', () => {
+  class MockHls {
+    static isSupported = vi.fn(() => true);
+    static Events = { ERROR: 'hlsError' };
+    loadSource = hlsLoadSourceMock;
+    attachMedia = hlsAttachMediaMock;
+    destroy = hlsDestroyMock;
+    on = hlsOnMock;
+  }
+  return { default: MockHls };
+});
+
+vi.mock('@/services/mediaService', async (importOriginal) => {
+  const actual = await importOriginal<typeof MediaServiceModule>();
+  return {
+    ...actual,
+    searchExternalSource: vi.fn(),
+    getExternalEpisodes: vi.fn(),
+    getExternalEpisodeSources: vi.fn(),
+  };
+});
+
+function makeAnime(): MediaItem {
+  return {
+    key: 'ANIME:154587',
+    anilistId: 154587,
+    malId: 52991,
+    category: 'ANIME',
+    countryOfOrigin: 'JP',
+    format: 'TV',
+    releaseStatus: 'FINISHED',
+    titles: {
+      romaji: 'Sousou no Frieren',
+      english: 'Frieren',
+      native: null,
+    },
+    synopsis: null,
+    coverImage: {
+      large: 'https://cdn.example.com/large.jpg',
+      extraLarge: 'https://cdn.example.com/xl.jpg',
+      accentColor: null,
+    },
+    bannerImage: null,
+    genres: ['Fantasy'],
+    averageScore: 91,
+    season: 'FALL',
+    seasonYear: 2023,
+    totalEpisodes: 28,
+    totalChapters: null,
+    totalVolumes: null,
+    nextAiring: null,
+    streamingLinks: [],
+  };
+}
+
+function renderPlayer(onMarkEpisodeWatched = vi.fn()) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
+  const media = makeAnime();
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LazyMotion features={domMax}>
+        <EpisodePlayerModal
+          isOpen={true}
+          media={media}
+          seriesTitle="Sousou no Frieren"
+          initialEpisode={1}
+          fallbackEpisodes={[
+            {
+              number: 1,
+              title: 'Ep 1',
+              airedAt: null,
+              isFiller: false,
+              isRecap: false,
+              thumbnail: null,
+              streamUrl: null,
+              hasDetailedSynopsis: false,
+            },
+            {
+              number: 2,
+              title: 'Ep 2',
+              airedAt: null,
+              isFiller: false,
+              isRecap: false,
+              thumbnail: null,
+              streamUrl: null,
+              hasDetailedSynopsis: false,
+            },
+          ]}
+          entry={undefined}
+          onClose={vi.fn()}
+          onMarkEpisodeWatched={onMarkEpisodeWatched}
+        />
+      </LazyMotion>
+    </QueryClientProvider>,
+  );
+}
+
+describe('EpisodePlayerModal', () => {
+  beforeEach(() => {
+    resetExternalSourceStore();
+    useExternalSourceStore.getState().setBaseUrl('http://localhost:4000');
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    resetExternalSourceStore();
+  });
+
+  it('reproduce embed y hls diferido, cambia idioma/servidor, navega episodios y marca como visto', async () => {
+    vi.mocked(mediaService.searchExternalSource).mockResolvedValue({
+      query: 'Sousou no Frieren',
+      provider: 'tioanime',
+      results: [
+        {
+          slug: 'sousou-no-frieren',
+          title: 'Sousou no Frieren',
+          type: 'TV',
+          coverUrl: null,
+          provider: 'tioanime',
+        },
+        {
+          slug: 'frieren-alt',
+          title: 'Frieren Alt',
+          type: 'TV',
+          coverUrl: null,
+          provider: 'tioanime',
+        },
+      ],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'sousou-no-frieren',
+      provider: 'tioanime',
+      episodes: [
+        { number: 1, url: 'https://tioanime.test/ver/1' },
+        { number: 2, url: 'https://tioanime.test/ver/2' },
+      ],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodeSources).mockImplementation(
+      async (_base, _slug, ep) => {
+        if (ep === 1) {
+          return {
+            slug: 'sousou-no-frieren',
+            episode: 1,
+            provider: 'tioanime',
+            sources: [
+              {
+                server: 'EmbedOne',
+                kind: 'embed',
+                url: 'https://embed.test/ep1',
+                language: 'SUB',
+                priority: 1,
+              },
+              {
+                server: 'HlsDub',
+                kind: 'hls',
+                url: 'https://cdn.test/ep1-dub.m3u8',
+                language: 'DUB',
+                priority: 2,
+              },
+            ],
+          };
+        }
+        return {
+          slug: 'sousou-no-frieren',
+          episode: 2,
+          provider: 'tioanime',
+          sources: [
+            {
+              server: 'Mp4Primary',
+              kind: 'mp4',
+              url: 'https://cdn.test/ep2.mp4',
+              language: 'SUB',
+              priority: 1,
+            },
+          ],
+        };
+      },
+    );
+
+    const markSpy = vi.fn();
+    const { unmount } = renderPlayer(markSpy);
+
+    const iframe = await screen.findByTitle('Sousou no Frieren — Episodio 1');
+    expect(iframe.tagName).toBe('IFRAME');
+    expect(iframe).toHaveAttribute('referrerPolicy', 'no-referrer');
+    expect(screen.getByRole('link', { name: /Abrir en nueva pestaña/i })).toHaveAttribute(
+      'href',
+      'https://embed.test/ep1',
+    );
+
+    // Cambiar a DUB carga hls.js de forma diferida
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'DUB' }));
+    });
+    await waitFor(() => {
+      expect(hlsLoadSourceMock).toHaveBeenCalledWith('https://cdn.test/ep1-dub.m3u8');
+    });
+
+    // Avanzar al episodio 2 hace fallback automático a SUB (ya que ep 2 solo tiene SUB) y priority 1 (MP4)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Episodio 2')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Mp4Primary/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+    expect(hlsDestroyMock).toHaveBeenCalled();
+
+    // Marcar episodio 2 visto
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar E2 como visto' }));
+    expect(markSpy).toHaveBeenCalledWith(2);
+
+    // Cambiar serie vinculada guarda override en localStorage store
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar serie vinculada' }));
+    });
+    const altOption = await screen.findByRole('button', { name: /Frieren Alt/i });
+    await act(async () => {
+      fireEvent.click(altOption);
+    });
+    expect(useExternalSourceStore.getState().slugOverrides['ANIME:154587:tioanime']).toBe(
+      'frieren-alt',
+    );
+
+    unmount();
+  });
+
+  it('muestra error claro ante fallo 502 y permite cambiar rápido al otro proveedor', async () => {
+    vi.mocked(mediaService.searchExternalSource).mockImplementation(
+      async (_base, query, provider) => {
+        if (provider === 'tioanime') {
+          throw new ApiError('Error 502', {
+            provider: 'EXTERNAL_SOURCE',
+            status: 502,
+            retryable: true,
+          });
+        }
+        return {
+          query,
+          provider,
+          results: [
+            {
+              slug: 'frieren-flv',
+              title: 'Sousou no Frieren',
+              type: 'Anime',
+              coverUrl: null,
+              provider,
+            },
+          ],
+        };
+      },
+    );
+
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'frieren-flv',
+      provider: 'animeflv',
+      episodes: [{ number: 1, url: null }],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'frieren-flv',
+      episode: 1,
+      provider: 'animeflv',
+      sources: [
+        {
+          server: 'FLVServer',
+          kind: 'mp4',
+          url: 'https://flv.test/ep1.mp4',
+          language: 'SUB',
+          priority: 1,
+        },
+      ],
+    });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByText('El proveedor devolvió error 502')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar a AnimeFLV' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /FLVServer/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+  });
+});

@@ -8,6 +8,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { LibraryViewMode, ThemePreference, TitleLanguage } from '@/types/library';
 import { BackupSection } from './BackupSection';
 import { CloudAccountSection } from './CloudAccountSection';
+import { ExternalSourceSection } from './ExternalSourceSection';
 
 const THEME_OPTIONS: ReadonlyArray<{
   value: ThemePreference;
@@ -209,6 +210,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </section>
+
+      {/* Proveedor de video externo */}
+      <ExternalSourceSection />
 
       {/* Cuenta y Nube */}
       <CloudAccountSection />

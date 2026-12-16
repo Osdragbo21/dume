@@ -17,6 +17,9 @@ function getVendorChunkName(id: string): string | undefined {
   ) {
     return 'vendor-firebase';
   }
+  if (normalized.includes('/node_modules/hls.js/')) {
+    return 'vendor-hls';
+  }
   if (
     normalized.includes('/node_modules/framer-motion/') ||
     normalized.includes('/node_modules/motion-dom/') ||

@@ -24,6 +24,7 @@ export interface EpisodeCardProps {
   hasDetailedSynopsis?: boolean;
   onToggleExpand?: () => void;
   onMarkWatched?: (episodeNumber: number) => void;
+  onPlayEpisode?: (episodeNumber: number) => void;
   className?: string;
 }
 
@@ -49,6 +50,7 @@ export function EpisodeCard({
   hasDetailedSynopsis = true,
   onToggleExpand,
   onMarkWatched,
+  onPlayEpisode,
   className,
 }: EpisodeCardProps) {
   const [spoilerRevealed, setSpoilerRevealed] = useState(false);
@@ -168,14 +170,27 @@ export function EpisodeCard({
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-              <Button
-                size="sm"
-                variant={isWatched ? 'secondary' : 'primary'}
-                onClick={() => onMarkWatched?.(number)}
-                leftIcon={<CheckCircle2 className="size-3.5" aria-hidden="true" />}
-              >
-                {isWatched ? 'Episodio visto' : `Marcar E${number}`}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onPlayEpisode ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => onPlayEpisode(number)}
+                    leftIcon={<Play className="size-3.5" aria-hidden="true" />}
+                  >
+                    Reproducir
+                  </Button>
+                ) : null}
+
+                <Button
+                  size="sm"
+                  variant={isWatched ? 'secondary' : onPlayEpisode ? 'secondary' : 'primary'}
+                  onClick={() => onMarkWatched?.(number)}
+                  leftIcon={<CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                >
+                  {isWatched ? 'Episodio visto' : `Marcar E${number}`}
+                </Button>
+              </div>
 
               {streamUrl ? (
                 <a

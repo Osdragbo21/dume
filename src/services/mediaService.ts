@@ -7,6 +7,12 @@ import {
 } from '@/services/api/anilist/client';
 import { mapAniListStreamingEpisodesToFallback } from '@/services/api/anilist/mapper';
 import {
+  fetchExternalEpisodeSources,
+  fetchExternalEpisodes,
+  fetchExternalHealth,
+  fetchExternalSearch,
+} from '@/services/api/externalSources/client';
+import {
   fetchJikanEpisodeDetail,
   fetchJikanEpisodes,
   fetchJikanNews,
@@ -16,6 +22,12 @@ import {
 import { fetchGeneralNewsFeed } from '@/services/api/news/client';
 import { isAbortError } from '@/services/api/rateLimiter';
 import { translateTextEnToEs } from '@/services/api/translate/client';
+import type {
+  ExternalEpisodesResponse,
+  ExternalHealthResponse,
+  ExternalSearchResponse,
+  ExternalSourcesResponse,
+} from '@/types/externalSource';
 import type {
   EpisodeDetail,
   EpisodeFallbackReason,
@@ -345,4 +357,39 @@ export async function getMergedStreamingLinks(
     }
     return baseLinks;
   }
+}
+
+export function checkExternalSourceHealth(
+  baseUrl: string,
+  signal?: AbortSignal,
+): Promise<ExternalHealthResponse> {
+  return fetchExternalHealth(baseUrl, signal);
+}
+
+export function searchExternalSource(
+  baseUrl: string,
+  query: string,
+  provider: string,
+  signal?: AbortSignal,
+): Promise<ExternalSearchResponse> {
+  return fetchExternalSearch(baseUrl, query, provider, signal);
+}
+
+export function getExternalEpisodes(
+  baseUrl: string,
+  slug: string,
+  provider: string,
+  signal?: AbortSignal,
+): Promise<ExternalEpisodesResponse> {
+  return fetchExternalEpisodes(baseUrl, slug, provider, signal);
+}
+
+export function getExternalEpisodeSources(
+  baseUrl: string,
+  slug: string,
+  episode: number,
+  provider: string,
+  signal?: AbortSignal,
+): Promise<ExternalSourcesResponse> {
+  return fetchExternalEpisodeSources(baseUrl, slug, episode, provider, signal);
 }

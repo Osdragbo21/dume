@@ -24,6 +24,9 @@ export const STALE_TIMES = {
   LIBRARY_BATCH_SYNC: 1000 * 60 * 45,
   SEARCH: 1000 * 60 * 10,
   TRANSLATION: 1000 * 60 * 60 * 24 * 30,
+  EXTERNAL_SEARCH: 1000 * 60 * 30,
+  EXTERNAL_EPISODES: 1000 * 60 * 15,
+  EXTERNAL_SOURCES: 1000 * 60 * 5,
 } as const;
 
 export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 30;
@@ -59,6 +62,16 @@ export const mediaQueryKeys = {
     ['media', 'recommendations', [...seedIds].sort((a, b) => a - b)] as const,
   translation: (textHash: string) => ['media', 'translation', 'es', textHash] as const,
   schedule: (params: WeeklyScheduleParams) => ['media', 'schedule', params] as const,
+};
+
+export const externalSourceQueryKeys = {
+  root: ['externalSources'] as const,
+  search: (baseUrl: string, provider: string, query: string) =>
+    ['externalSources', 'search', baseUrl, provider, query] as const,
+  episodes: (baseUrl: string, provider: string, slug: string) =>
+    ['externalSources', 'episodes', baseUrl, provider, slug] as const,
+  sources: (baseUrl: string, provider: string, slug: string, episode: number) =>
+    ['externalSources', 'sources', baseUrl, provider, slug, episode] as const,
 };
 
 /**
@@ -137,6 +150,7 @@ export const queryPersistOptions: PersistQueryClientProviderProps['persistOption
   maxAge: QUERY_CACHE_MAX_AGE,
   buster: 'dume-v1',
   dehydrateOptions: {
-    shouldDehydrateQuery: (query) => query.state.status === 'success',
+    shouldDehydrateQuery: (query) =>
+      query.state.status === 'success' && query.queryKey[0] !== externalSourceQueryKeys.root[0],
   },
 };

@@ -1,0 +1,60 @@
+export interface ExternalProviderInfo {
+  id: string;
+  name: string;
+}
+
+export interface ExternalHealthResponse {
+  ok: boolean;
+  name: string;
+  version: string;
+  providers: ExternalProviderInfo[];
+}
+
+export interface ExternalSearchItem {
+  slug: string;
+  title: string;
+  type: string;
+  coverUrl: string | null;
+  provider: string;
+}
+
+export interface ExternalSearchResponse {
+  query: string;
+  provider: string;
+  results: ExternalSearchItem[];
+}
+
+export interface ExternalEpisodeItem {
+  number: number;
+  url: string | null;
+}
+
+export interface ExternalEpisodesResponse {
+  slug: string;
+  provider: string;
+  episodes: ExternalEpisodeItem[];
+}
+
+export type ExternalSourceKind = 'hls' | 'mp4' | 'embed';
+
+export type ExternalSourceLanguage = 'SUB' | 'DUB';
+
+export interface ExternalVideoSource {
+  server: string;
+  kind: ExternalSourceKind;
+  url: string;
+  language: ExternalSourceLanguage;
+  priority: number;
+}
+
+export interface ExternalSourcesResponse {
+  slug: string;
+  episode: number;
+  provider: string;
+  sources: ExternalVideoSource[];
+}
+
+export interface ExternalMatchResult {
+  item: ExternalSearchItem;
+  score: number;
+}
