@@ -17,6 +17,10 @@ export interface ImportBackupOptions {
   strategy?: ImportStrategy;
 }
 
+export interface BulkUpsertOptions {
+  preserveUpdatedAt?: boolean;
+}
+
 export interface ImportBackupResult {
   imported: number;
   updated: number;
@@ -30,7 +34,7 @@ export interface LibraryRepository {
   getEntry(id: string, options?: GetEntryOptions): Promise<LibraryEntry | null>;
   upsertEntry(entry: LibraryEntry): Promise<LibraryEntry>;
   deleteEntry(id: string, deletedAt?: string): Promise<LibraryEntry | null>;
-  bulkUpsert(entries: LibraryEntry[]): Promise<LibraryEntry[]>;
+  bulkUpsert(entries: LibraryEntry[], options?: BulkUpsertOptions): Promise<LibraryEntry[]>;
   exportBackup(preferences: UserPreferences): Promise<BackupPayload>;
   importBackup(payload: BackupPayload, options?: ImportBackupOptions): Promise<ImportBackupResult>;
 }

@@ -4,6 +4,7 @@ import type { MediaSummary } from '@/types/media';
 import { validateBackupPayload } from './backupSchema';
 import { DUME_STORES, type DumeDbSchema, getDumeDb } from './indexedDb';
 import type {
+  BulkUpsertOptions,
   GetEntryOptions,
   ImportBackupOptions,
   ImportBackupResult,
@@ -92,16 +93,20 @@ export class LocalLibraryRepository implements LibraryRepository {
     return normalizedEntry;
   }
 
-  async bulkUpsert(entries: LibraryEntry[]): Promise<LibraryEntry[]> {
+  async bulkUpsert(
+    entries: LibraryEntry[],
+    options: BulkUpsertOptions = {},
+  ): Promise<LibraryEntry[]> {
     if (entries.length === 0) {
       return [];
     }
 
     const timestamp = nowUtcIso();
+    const preserveUpdatedAt = Boolean(options.preserveUpdatedAt);
     const normalizedEntries = entries.map((entry) => ({
       ...entry,
       createdAt: entry.createdAt || timestamp,
-      updatedAt: timestamp,
+      updatedAt: preserveUpdatedAt && entry.updatedAt ? entry.updatedAt : timestamp,
     }));
 
     await this.writeEntriesWithSnapshots(normalizedEntries);

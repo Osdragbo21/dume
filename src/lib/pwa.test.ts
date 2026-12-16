@@ -41,6 +41,9 @@ describe('PWA manifest, icons & Workbox runtime caching', () => {
       'https://ramenparados.com/wp-json/wp/v2/posts',
       'https://api.rss2json.com/v1/api.json?rss_url=test',
       'https://api.mymemory.translated.net/get?q=hello&langpair=en|es',
+      'https://firestore.googleapis.com/google.firestore.v1.Firestore/Listen/channel',
+      'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp',
+      'https://securetoken.googleapis.com/v1/token',
     ];
 
     for (const sampleUrl of networkOnlyUrls) {

@@ -73,6 +73,18 @@ export const dumeWorkboxRuntimeCaching = [
   },
   {
     urlPattern:
+      /^https:\/\/(?:firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)(?:\/.*)?$/i,
+    handler: 'NetworkOnly' as const,
+    method: 'POST' as const,
+  },
+  {
+    urlPattern:
+      /^https:\/\/(?:firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)(?:\/.*)?$/i,
+    handler: 'NetworkOnly' as const,
+    method: 'GET' as const,
+  },
+  {
+    urlPattern:
       /^https:\/\/(?:s4\.anilist\.co|cdn\.myanimelist\.net)\/.*|^https:\/\/ramenparados\.com\/wp-content\/uploads\/.*/i,
     handler: 'CacheFirst' as const,
     options: {

@@ -1,11 +1,12 @@
 import { m } from 'framer-motion';
-import { BookmarkCheck, Monitor, Moon, Search, Settings, Sun } from 'lucide-react';
+import { BookmarkCheck, Monitor, Moon, Search, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
 import { cn } from '@/lib/cn';
 import { pillSpring } from '@/lib/motion';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { ThemePreference } from '@/types/library';
+import { AccountNavButton } from './AccountNavButton';
 import { DumeMark } from './DumeMark';
 import { NAV_ITEMS } from './navItems';
 
@@ -143,22 +144,7 @@ export function TopNavbar() {
             <ThemeIcon theme={theme} />
           </button>
 
-          <NavLink
-            to="/ajustes"
-            aria-label="Ajustes"
-            title="Ajustes"
-            className={({ isActive }) =>
-              cn(
-                'inline-flex size-10 items-center justify-center rounded-xl transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                isActive
-                  ? 'bg-accent-soft text-accent'
-                  : 'text-ink-secondary hover:bg-muted-surface/70 hover:text-ink',
-              )
-            }
-          >
-            <Settings className="size-4.5" aria-hidden="true" />
-          </NavLink>
+          <AccountNavButton />
         </div>
       </div>
     </header>

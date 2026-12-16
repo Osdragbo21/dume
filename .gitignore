@@ -41,3 +41,4 @@ visual/
 
 # Firebase
 .firebase/
+.env.local

@@ -12,6 +12,53 @@ export const PREFERENCES_STORAGE_KEY = 'dume:preferences';
 
 const THEME_CYCLE: readonly ThemePreference[] = ['dark', 'light', 'system'];
 
+export interface PreferencesMutationPayload {
+  preferences: UserPreferences;
+  updatedAt: string;
+}
+
+type PreferencesMutationListener = (payload: PreferencesMutationPayload) => void;
+
+const localPreferencesListeners = new Set<PreferencesMutationListener>();
+
+export function subscribePreferencesLocalMutations(
+  listener: PreferencesMutationListener,
+): () => void {
+  localPreferencesListeners.add(listener);
+  return () => {
+    localPreferencesListeners.delete(listener);
+  };
+}
+
+export function extractUserPreferences(
+  state: Pick<
+    PreferencesState,
+    | 'theme'
+    | 'titleLanguage'
+    | 'hideEpisodeSpoilers'
+    | 'defaultLibraryView'
+    | 'autoTranslateSynopsis'
+  >,
+): UserPreferences {
+  return {
+    theme: state.theme,
+    titleLanguage: state.titleLanguage,
+    hideEpisodeSpoilers: state.hideEpisodeSpoilers,
+    defaultLibraryView: state.defaultLibraryView,
+    autoTranslateSynopsis: state.autoTranslateSynopsis,
+  };
+}
+
+function emitPreferencesLocalMutation(preferences: UserPreferences, updatedAt: string): void {
+  if (localPreferencesListeners.size === 0) {
+    return;
+  }
+  const payload = { preferences, updatedAt };
+  for (const listener of localPreferencesListeners) {
+    listener(payload);
+  }
+}
+
 /** Resolves whether dark mode should be active for a given theme preference. */
 export function resolveIsDark(theme: ThemePreference): boolean {
   if (theme === 'dark') return true;
@@ -38,6 +85,7 @@ export function applyThemeToDocument(theme: ThemePreference): void {
 
 export interface PreferencesState extends UserPreferences {
   autoTranslateSynopsis: boolean;
+  preferencesUpdatedAt: string | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
   setTitleLanguage: (language: TitleLanguage) => void;
@@ -45,49 +93,79 @@ export interface PreferencesState extends UserPreferences {
   setDefaultLibraryView: (view: LibraryViewMode) => void;
   setAutoTranslateSynopsis: (enabled: boolean) => void;
   applyPreferences: (preferences: UserPreferences) => void;
+  applySyncedPreferences: (preferences: UserPreferences, updatedAt: string) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
-    (set, get) => ({
-      theme: 'dark',
-      titleLanguage: 'romaji',
-      hideEpisodeSpoilers: true,
-      defaultLibraryView: 'grid',
-      autoTranslateSynopsis: false,
-
-      setTheme: (theme) => {
-        applyThemeToDocument(theme);
-        set({ theme });
-      },
-
-      cycleTheme: () => {
-        const current = get().theme;
-        const currentIndex = THEME_CYCLE.indexOf(current);
-        const nextTheme = THEME_CYCLE[(currentIndex + 1) % THEME_CYCLE.length] ?? 'dark';
-        applyThemeToDocument(nextTheme);
-        set({ theme: nextTheme });
-      },
-
-      setTitleLanguage: (titleLanguage) => set({ titleLanguage }),
-
-      setHideEpisodeSpoilers: (hideEpisodeSpoilers) => set({ hideEpisodeSpoilers }),
-
-      setDefaultLibraryView: (defaultLibraryView) => set({ defaultLibraryView }),
-
-      setAutoTranslateSynopsis: (autoTranslateSynopsis) => set({ autoTranslateSynopsis }),
-
-      applyPreferences: (preferences) => {
-        applyThemeToDocument(preferences.theme);
+    (set, get) => {
+      const commitLocalChange = (patch: Partial<UserPreferences>): void => {
+        const updatedAt = new Date().toISOString();
+        const nextPrefs: UserPreferences = {
+          ...extractUserPreferences(get()),
+          ...patch,
+        };
         set({
-          theme: preferences.theme,
-          titleLanguage: preferences.titleLanguage,
-          hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
-          defaultLibraryView: preferences.defaultLibraryView,
-          autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
+          ...patch,
+          preferencesUpdatedAt: updatedAt,
         });
-      },
-    }),
+        emitPreferencesLocalMutation(nextPrefs, updatedAt);
+      };
+
+      return {
+        theme: 'dark',
+        titleLanguage: 'romaji',
+        hideEpisodeSpoilers: true,
+        defaultLibraryView: 'grid',
+        autoTranslateSynopsis: false,
+        preferencesUpdatedAt: null,
+
+        setTheme: (theme) => {
+          applyThemeToDocument(theme);
+          commitLocalChange({ theme });
+        },
+
+        cycleTheme: () => {
+          const current = get().theme;
+          const currentIndex = THEME_CYCLE.indexOf(current);
+          const nextTheme = THEME_CYCLE[(currentIndex + 1) % THEME_CYCLE.length] ?? 'dark';
+          applyThemeToDocument(nextTheme);
+          commitLocalChange({ theme: nextTheme });
+        },
+
+        setTitleLanguage: (titleLanguage) => commitLocalChange({ titleLanguage }),
+
+        setHideEpisodeSpoilers: (hideEpisodeSpoilers) => commitLocalChange({ hideEpisodeSpoilers }),
+
+        setDefaultLibraryView: (defaultLibraryView) => commitLocalChange({ defaultLibraryView }),
+
+        setAutoTranslateSynopsis: (autoTranslateSynopsis) =>
+          commitLocalChange({ autoTranslateSynopsis }),
+
+        applyPreferences: (preferences) => {
+          applyThemeToDocument(preferences.theme);
+          commitLocalChange({
+            theme: preferences.theme,
+            titleLanguage: preferences.titleLanguage,
+            hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
+            defaultLibraryView: preferences.defaultLibraryView,
+            autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
+          });
+        },
+
+        applySyncedPreferences: (preferences, updatedAt) => {
+          applyThemeToDocument(preferences.theme);
+          set({
+            theme: preferences.theme,
+            titleLanguage: preferences.titleLanguage,
+            hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
+            defaultLibraryView: preferences.defaultLibraryView,
+            autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
+            preferencesUpdatedAt: updatedAt,
+          });
+        },
+      };
+    },
     {
       name: PREFERENCES_STORAGE_KEY,
       onRehydrateStorage: () => (state) => {

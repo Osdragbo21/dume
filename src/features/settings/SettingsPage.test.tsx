@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
+import { useAuthStore } from '@/stores/useAuthStore';
 import {
   configureLibraryRepository,
   resetLibraryRepository,
   useLibraryStore,
 } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import { useSyncStore } from '@/stores/useSyncStore';
 import type { BackupPayload } from '@/types/library';
 import SettingsPage from './SettingsPage';
 
@@ -89,10 +91,19 @@ describe('SettingsPage', () => {
       defaultLibraryView: 'grid',
       autoTranslateSynopsis: false,
     });
+    useAuthStore.setState({
+      user: null,
+      isConfigured: true,
+      isInitializing: false,
+      isSigningIn: false,
+      error: null,
+    });
+    useSyncStore.getState().resetSyncState();
   });
 
   afterEach(() => {
     resetLibraryRepository();
+    useSyncStore.getState().resetSyncState();
     vi.restoreAllMocks();
   });
 
@@ -221,5 +232,64 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('alert')).toHaveTextContent(/Versión de respaldo incompatible/i);
     });
     expect(Object.keys(useLibraryStore.getState().entries)).toHaveLength(0);
+  });
+
+  it('muestra Cuenta y Sincronización en la Nube (Continuar con Google, estados, Sincronizar ahora y Cerrar sesión)', async () => {
+    const signInSpy = vi.fn().mockImplementation(async () => {
+      act(() => {
+        useAuthStore.setState({
+          user: {
+            uid: 'u1',
+            displayName: 'Fern',
+            email: 'fern@example.com',
+            photoURL: null,
+          },
+        });
+      });
+    });
+    const signOutSpy = vi.fn().mockImplementation(async () => {
+      act(() => {
+        useAuthStore.setState({ user: null });
+      });
+    });
+    const syncSpy = vi.fn().mockResolvedValue(undefined);
+
+    useAuthStore.setState({
+      signInWithGoogle: signInSpy,
+      signOut: signOutSpy,
+    });
+    useSyncStore.setState({
+      status: 'pending',
+      pendingCount: 2,
+      lastSyncedAt: '2026-12-15T18:00:00.000Z',
+      syncNow: syncSpy,
+    });
+
+    render(<SettingsPage />);
+
+    const googleButton = screen.getByRole('button', { name: 'Continuar con Google' });
+    fireEvent.click(googleButton);
+
+    await waitFor(() => {
+      expect(screen.getByText('Fern')).toBeInTheDocument();
+    });
+    expect(signInSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('fern@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Cambios pendientes offline')).toBeInTheDocument();
+    expect(screen.getByText(/2 pendiente\(s\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sincronizar ahora' }));
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      useSyncStore.setState({ status: 'synced', pendingCount: 0 });
+    });
+    expect(screen.getByText('Sincronizado')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeInTheDocument();
+    });
+    expect(signOutSpy).toHaveBeenCalledTimes(1);
   });
 });

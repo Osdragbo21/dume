@@ -12,6 +12,12 @@ function getVendorChunkName(id: string): string | undefined {
   }
 
   if (
+    normalized.includes('/node_modules/firebase/') ||
+    normalized.includes('/node_modules/@firebase/')
+  ) {
+    return 'vendor-firebase';
+  }
+  if (
     normalized.includes('/node_modules/framer-motion/') ||
     normalized.includes('/node_modules/motion-dom/') ||
     normalized.includes('/node_modules/motion-utils/')
@@ -60,6 +66,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/__\/auth/],
         cleanupOutdatedCaches: true,
         runtimeCaching: dumeWorkboxRuntimeCaching,
       },

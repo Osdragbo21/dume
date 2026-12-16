@@ -52,11 +52,36 @@ export interface LibraryState {
     options?: ImportBackupOptions,
   ) => Promise<ImportBackupResult>;
   syncMediaSnapshots: (summaries: MediaSummary[]) => Promise<number>;
+  applySyncedEntries: (entries: LibraryEntry[]) => void;
   clearError: () => void;
 }
 
+type LibraryMutationListener = (entryIds: string[]) => void;
+
+const localMutationListeners = new Set<LibraryMutationListener>();
 let activeRepository: LibraryRepository = localLibraryRepo;
 let hydratePromise: Promise<void> | null = null;
+
+export function subscribeLibraryLocalMutations(listener: LibraryMutationListener): () => void {
+  localMutationListeners.add(listener);
+  return () => {
+    localMutationListeners.delete(listener);
+  };
+}
+
+function emitLibraryLocalMutations(entryIds: string[]): void {
+  if (entryIds.length === 0 || localMutationListeners.size === 0) {
+    return;
+  }
+  const uniqueIds = Array.from(new Set(entryIds));
+  for (const listener of localMutationListeners) {
+    listener(uniqueIds);
+  }
+}
+
+export function getActiveLibraryRepository(): LibraryRepository {
+  return activeRepository;
+}
 
 export function configureLibraryRepository(repository: LibraryRepository): void {
   activeRepository = repository;
@@ -147,6 +172,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
           [persisted.id]: persisted,
         },
       }));
+      emitLibraryLocalMutations([persisted.id]);
       return persisted;
     } catch (error) {
       set((state) => {
@@ -366,6 +392,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
 
       try {
         await activeRepository.deleteEntry(id);
+        emitLibraryLocalMutations([id]);
         return previous;
       } catch (error) {
         set((state) => ({
@@ -391,6 +418,7 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         isHydrated: true,
         error: null,
       });
+      emitLibraryLocalMutations(list.map((item) => item.id));
       return result;
     },
 
@@ -432,8 +460,26 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         }
         return { entries: nextEntries };
       });
+      emitLibraryLocalMutations(persisted.map((item) => item.id));
 
       return persisted.length;
+    },
+
+    applySyncedEntries: (entries) => {
+      if (entries.length === 0) {
+        return;
+      }
+      set((state) => {
+        const nextEntries = { ...state.entries };
+        for (const entry of entries) {
+          if (entry.deletedAt !== null) {
+            delete nextEntries[entry.id];
+          } else {
+            nextEntries[entry.id] = entry;
+          }
+        }
+        return { entries: nextEntries };
+      });
     },
 
     clearError: () => set({ error: null }),

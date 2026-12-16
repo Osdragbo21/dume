@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { LibraryViewMode, ThemePreference, TitleLanguage } from '@/types/library';
 import { BackupSection } from './BackupSection';
+import { CloudAccountSection } from './CloudAccountSection';
 
 const THEME_OPTIONS: ReadonlyArray<{
   value: ThemePreference;
@@ -208,6 +209,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </section>
+
+      {/* Cuenta y Nube */}
+      <CloudAccountSection />
 
       {/* Respaldo JSON */}
       <BackupSection />
