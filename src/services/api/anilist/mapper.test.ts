@@ -399,22 +399,12 @@ describe('AniList mapper', () => {
       expect(episodes).toEqual([
         {
           number: 1,
-          title: 'Episode 1 - The End of the Journey',
+          title: 'The End of the Journey',
           airedAt: null,
           isFiller: false,
           isRecap: false,
           thumbnail: 'https://cdn.example.com/ep1.jpg',
           streamUrl: 'https://www.crunchyroll.com/watch/1',
-          hasDetailedSynopsis: false,
-        },
-        {
-          number: 12,
-          title: 'Ep. 12 - The Real Reason',
-          airedAt: null,
-          isFiller: false,
-          isRecap: false,
-          thumbnail: null,
-          streamUrl: 'https://www.crunchyroll.com/watch/12',
           hasDetailedSynopsis: false,
         },
         {
@@ -429,7 +419,7 @@ describe('AniList mapper', () => {
         },
         {
           number: 4,
-          title: '04: El bosque eterno',
+          title: 'El bosque eterno',
           airedAt: null,
           isFiller: false,
           isRecap: false,
@@ -437,6 +427,37 @@ describe('AniList mapper', () => {
           streamUrl: 'https://www.crunchyroll.com/watch/4',
           hasDetailedSynopsis: false,
         },
+        {
+          number: 12,
+          title: 'The Real Reason',
+          airedAt: null,
+          isFiller: false,
+          isRecap: false,
+          thumbnail: null,
+          streamUrl: 'https://www.crunchyroll.com/watch/12',
+          hasDetailedSynopsis: false,
+        },
+      ]);
+
+      const descendingOrder = mapAniListStreamingEpisodesToFallback([
+        {
+          title: 'Ep. 48 — Batalla final',
+          thumbnail: null,
+          url: 'https://example.com/48',
+          site: 'CR',
+        },
+        {
+          title: 'Episode 2 - Segundo paso',
+          thumbnail: null,
+          url: 'https://example.com/2',
+          site: 'CR',
+        },
+        { title: 'Episodio 1: Inicio', thumbnail: null, url: 'https://example.com/1', site: 'CR' },
+      ]);
+      expect(descendingOrder.map((ep) => `${ep.number}:${ep.title}`)).toEqual([
+        '1:Inicio',
+        '2:Segundo paso',
+        '48:Batalla final',
       ]);
 
       expect(mapAniListStreamingEpisodesToFallback(null)).toEqual([]);

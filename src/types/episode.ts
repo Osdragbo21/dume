@@ -16,10 +16,13 @@ export interface EpisodeDetail extends EpisodeSummary {
 
 export type EpisodeSource = 'JIKAN' | 'ANILIST_FALLBACK';
 
+export type EpisodeFallbackReason = 'NO_MAL_ID' | 'JIKAN_UNAVAILABLE';
+
 export interface EpisodeListResult {
   items: EpisodeSummary[];
   currentPage: number;
   lastPage: number;
   hasNextPage: boolean;
   source: EpisodeSource;
+  fallbackReason?: EpisodeFallbackReason;
 }

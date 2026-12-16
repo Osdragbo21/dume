@@ -67,6 +67,11 @@ export const dumeWorkboxRuntimeCaching = [
     method: 'GET' as const,
   },
   {
+    urlPattern: /^https:\/\/api\.mymemory\.translated\.net\/.*/i,
+    handler: 'NetworkOnly' as const,
+    method: 'GET' as const,
+  },
+  {
     urlPattern:
       /^https:\/\/(?:s4\.anilist\.co|cdn\.myanimelist\.net)\/.*|^https:\/\/ramenparados\.com\/wp-content\/uploads\/.*/i,
     handler: 'CacheFirst' as const,

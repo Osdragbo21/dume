@@ -1,4 +1,4 @@
-export type ApiProvider = 'ANILIST' | 'JIKAN' | 'NEWS';
+export type ApiProvider = 'ANILIST' | 'JIKAN' | 'NEWS' | 'TRANSLATE';
 
 export class ApiError extends Error {
   readonly provider: ApiProvider;

@@ -37,11 +37,13 @@ export function applyThemeToDocument(theme: ThemePreference): void {
 }
 
 export interface PreferencesState extends UserPreferences {
+  autoTranslateSynopsis: boolean;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
   setTitleLanguage: (language: TitleLanguage) => void;
   setHideEpisodeSpoilers: (hide: boolean) => void;
   setDefaultLibraryView: (view: LibraryViewMode) => void;
+  setAutoTranslateSynopsis: (enabled: boolean) => void;
   applyPreferences: (preferences: UserPreferences) => void;
 }
 
@@ -52,6 +54,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
+      autoTranslateSynopsis: false,
 
       setTheme: (theme) => {
         applyThemeToDocument(theme);
@@ -72,6 +75,8 @@ export const usePreferencesStore = create<PreferencesState>()(
 
       setDefaultLibraryView: (defaultLibraryView) => set({ defaultLibraryView }),
 
+      setAutoTranslateSynopsis: (autoTranslateSynopsis) => set({ autoTranslateSynopsis }),
+
       applyPreferences: (preferences) => {
         applyThemeToDocument(preferences.theme);
         set({
@@ -79,6 +84,7 @@ export const usePreferencesStore = create<PreferencesState>()(
           titleLanguage: preferences.titleLanguage,
           hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
           defaultLibraryView: preferences.defaultLibraryView,
+          autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
         });
       },
     }),

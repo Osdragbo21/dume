@@ -34,22 +34,58 @@ const RELEASE_STATUS_LABELS: Record<MediaReleaseStatus, string> = {
   HIATUS: 'En pausa',
 };
 
-export const DISCOVER_GENRES: ReadonlyArray<SelectOption> = [
-  { value: 'Action', label: 'Acción' },
-  { value: 'Adventure', label: 'Aventura' },
-  { value: 'Comedy', label: 'Comedia' },
-  { value: 'Drama', label: 'Drama' },
-  { value: 'Fantasy', label: 'Fantasía' },
-  { value: 'Horror', label: 'Terror' },
-  { value: 'Mystery', label: 'Misterio' },
-  { value: 'Psychological', label: 'Psicológico' },
-  { value: 'Romance', label: 'Romance' },
-  { value: 'Sci-Fi', label: 'Ciencia ficción' },
-  { value: 'Slice of Life', label: 'Recuentos de la vida' },
-  { value: 'Sports', label: 'Deportes' },
-  { value: 'Supernatural', label: 'Sobrenatural' },
-  { value: 'Thriller', label: 'Suspenso' },
-];
+const GENRE_LABELS: Record<string, string> = {
+  action: 'Acción',
+  adventure: 'Aventura',
+  comedy: 'Comedia',
+  drama: 'Drama',
+  ecchi: 'Ecchi',
+  fantasy: 'Fantasía',
+  hentai: 'Hentai',
+  horror: 'Terror',
+  'mahou shoujo': 'Chicas mágicas',
+  mecha: 'Mecha',
+  music: 'Música',
+  mystery: 'Misterio',
+  psychological: 'Psicológico',
+  romance: 'Romance',
+  'sci-fi': 'Ciencia ficción',
+  'slice of life': 'Recuentos de la vida',
+  sports: 'Deportes',
+  supernatural: 'Sobrenatural',
+  thriller: 'Suspenso',
+};
+
+const DISCOVER_GENRE_VALUES = [
+  'Action',
+  'Adventure',
+  'Comedy',
+  'Drama',
+  'Fantasy',
+  'Horror',
+  'Mystery',
+  'Psychological',
+  'Romance',
+  'Sci-Fi',
+  'Slice of Life',
+  'Sports',
+  'Supernatural',
+  'Thriller',
+] as const;
+
+/** Translates official AniList genre names into Spanish, keeping unknown labels intact. */
+export function formatGenre(genre: string): string {
+  const trimmed = genre.trim();
+  if (!trimmed) {
+    return genre;
+  }
+  return GENRE_LABELS[trimmed.toLowerCase()] ?? trimmed;
+}
+
+export const DISCOVER_GENRES: ReadonlyArray<SelectOption> = DISCOVER_GENRE_VALUES.map((value) => ({
+  value,
+  label: formatGenre(value),
+}));
 
 export const DISCOVER_STATUS_OPTIONS: ReadonlyArray<SelectOption<MediaReleaseStatus>> = [
   { value: 'RELEASING', label: 'En emisión' },

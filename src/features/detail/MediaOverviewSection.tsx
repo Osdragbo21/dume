@@ -1,25 +1,46 @@
-import { BookOpen, Info } from 'lucide-react';
+import { BookOpen, Info, Languages, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { useTranslatedText } from '@/hooks/useTranslatedText';
 import { formatAiringCountdown } from '@/lib/date';
-import { formatCountLabel, formatMediaFormat, formatReleaseStatus } from '@/lib/media';
+import { formatCountLabel, formatGenre, formatMediaFormat, formatReleaseStatus } from '@/lib/media';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { MediaItem, StreamingLink } from '@/types/media';
 import { StreamingLinksSection } from './StreamingLinksSection';
 import { formatOriginLabel, formatSeasonLabel } from './detailHelpers';
 
 export interface MediaOverviewSectionProps {
   media: MediaItem;
+  mediaTitle?: string;
   streamingLinks: readonly StreamingLink[];
   isEnrichingLinks?: boolean;
 }
 
 export function MediaOverviewSection({
   media,
+  mediaTitle,
   streamingLinks,
   isEnrichingLinks = false,
 }: MediaOverviewSectionProps) {
   const isManga = media.category === 'MANGA';
   const seasonLabel = formatSeasonLabel(media.season, media.seasonYear);
-  const synopsisParagraphs = media.synopsis
-    ? media.synopsis
+  const autoTranslateSynopsis = usePreferencesStore((state) => state.autoTranslateSynopsis);
+
+  const {
+    displayedText,
+    isTranslated,
+    isTranslating,
+    isError,
+    isRateLimit,
+    canTranslate,
+    toggleTranslation,
+    retryTranslation,
+  } = useTranslatedText({
+    text: media.synopsis,
+    autoTranslate: autoTranslateSynopsis,
+  });
+
+  const synopsisParagraphs = displayedText
+    ? displayedText
         .split(/\n+/)
         .map((line) => line.trim())
         .filter(Boolean)
@@ -56,16 +77,61 @@ export function MediaOverviewSection({
   return (
     <div className="space-y-6">
       <section className="space-y-3 rounded-2xl border border-line bg-surface p-5 shadow-card">
-        <div className="flex items-center gap-2">
-          {isManga ? (
-            <BookOpen className="size-4 text-gold" aria-hidden="true" />
-          ) : (
-            <Info className="size-4 text-accent" aria-hidden="true" />
-          )}
-          <h2 className="text-base font-bold text-ink">
-            {isManga ? 'Sinopsis e información editorial' : 'Sinopsis'}
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {isManga ? (
+              <BookOpen className="size-4 text-gold" aria-hidden="true" />
+            ) : (
+              <Info className="size-4 text-accent" aria-hidden="true" />
+            )}
+            <h2 className="text-base font-bold text-ink">
+              {isManga ? 'Sinopsis e información editorial' : 'Sinopsis'}
+            </h2>
+          </div>
+
+          {canTranslate ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-pressed={isTranslated}
+              disabled={isTranslating}
+              leftIcon={
+                isTranslating ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Languages className="size-3.5" aria-hidden="true" />
+                )
+              }
+              onClick={toggleTranslation}
+            >
+              {isTranslating
+                ? 'Traduciendo…'
+                : isTranslated
+                  ? 'Ver original'
+                  : 'Traducir al español'}
+            </Button>
+          ) : null}
         </div>
+
+        {isError ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning-soft/50 px-3 py-2 text-xs text-ink"
+          >
+            <span>
+              {isRateLimit
+                ? 'Se alcanzó temporalmente el límite gratuito de traducción. Mostrando texto original.'
+                : 'No pudimos traducir la sinopsis en este momento. Mostrando texto original.'}
+            </span>
+            <button
+              type="button"
+              onClick={retryTranslation}
+              className="font-semibold text-accent hover:underline cursor-pointer"
+            >
+              Reintentar
+            </button>
+          </div>
+        ) : null}
 
         {synopsisParagraphs.length > 0 ? (
           <div className="space-y-2.5 text-sm leading-relaxed text-ink-secondary">
@@ -84,7 +150,7 @@ export function MediaOverviewSection({
                 key={genre}
                 className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent"
               >
-                {genre}
+                {formatGenre(genre)}
               </span>
             ))}
           </div>
@@ -106,6 +172,7 @@ export function MediaOverviewSection({
       <StreamingLinksSection
         links={streamingLinks}
         category={media.category}
+        mediaTitle={mediaTitle ?? media.titles.romaji}
         isEnriching={isEnrichingLinks}
       />
     </div>

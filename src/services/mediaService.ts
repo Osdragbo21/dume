@@ -15,7 +15,13 @@ import {
 } from '@/services/api/jikan/client';
 import { fetchGeneralNewsFeed } from '@/services/api/news/client';
 import { isAbortError } from '@/services/api/rateLimiter';
-import type { EpisodeDetail, EpisodeListResult, EpisodeSummary } from '@/types/episode';
+import { translateTextEnToEs } from '@/services/api/translate/client';
+import type {
+  EpisodeDetail,
+  EpisodeFallbackReason,
+  EpisodeListResult,
+  EpisodeSummary,
+} from '@/types/episode';
 import type {
   MediaCategory,
   MediaItem,
@@ -81,8 +87,11 @@ function buildFallbackEpisodeList(
   page: number,
   fallbackStreamingEpisodes?: MediaStreamingEpisode[],
   totalEpisodes?: number | null,
+  fallbackReason?: EpisodeFallbackReason,
 ): EpisodeListResult {
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  const reasonPatch = fallbackReason ? { fallbackReason } : {};
+
   if (safePage > 1) {
     return {
       items: [],
@@ -90,6 +99,7 @@ function buildFallbackEpisodeList(
       lastPage: 1,
       hasNextPage: false,
       source: 'ANILIST_FALLBACK',
+      ...reasonPatch,
     };
   }
 
@@ -101,6 +111,7 @@ function buildFallbackEpisodeList(
       lastPage: 1,
       hasNextPage: false,
       source: 'ANILIST_FALLBACK',
+      ...reasonPatch,
     };
   }
 
@@ -125,6 +136,7 @@ function buildFallbackEpisodeList(
       lastPage: 1,
       hasNextPage: false,
       source: 'ANILIST_FALLBACK',
+      ...reasonPatch,
     };
   }
 
@@ -134,6 +146,7 @@ function buildFallbackEpisodeList(
     lastPage: 1,
     hasNextPage: false,
     source: 'ANILIST_FALLBACK',
+    ...reasonPatch,
   };
 }
 
@@ -195,7 +208,12 @@ export async function getMediaEpisodes(
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
 
   if (!isValidMalId(malId)) {
-    return buildFallbackEpisodeList(safePage, fallbackStreamingEpisodes, totalEpisodes);
+    return buildFallbackEpisodeList(
+      safePage,
+      fallbackStreamingEpisodes,
+      totalEpisodes,
+      'NO_MAL_ID',
+    );
   }
 
   const fallbackByNumber = new Map<number, EpisodeSummary>();
@@ -225,7 +243,12 @@ export async function getMediaEpisodes(
     }
 
     if (safePage === 1) {
-      const fallback = buildFallbackEpisodeList(1, fallbackStreamingEpisodes, totalEpisodes);
+      const fallback = buildFallbackEpisodeList(
+        1,
+        fallbackStreamingEpisodes,
+        totalEpisodes,
+        'JIKAN_UNAVAILABLE',
+      );
       if (fallback.items.length > 0) {
         return fallback;
       }
@@ -239,7 +262,12 @@ export async function getMediaEpisodes(
     if (isAbortError(error)) {
       throw error;
     }
-    return buildFallbackEpisodeList(safePage, fallbackStreamingEpisodes, totalEpisodes);
+    return buildFallbackEpisodeList(
+      safePage,
+      fallbackStreamingEpisodes,
+      totalEpisodes,
+      'JIKAN_UNAVAILABLE',
+    );
   }
 }
 
@@ -285,6 +313,13 @@ export async function getMediaNews(
  */
 export function getGeneralNewsFeed(signal?: AbortSignal): Promise<GeneralNewsFeedResult> {
   return fetchGeneralNewsFeed(signal);
+}
+
+/**
+ * Translates English synopses to Spanish on demand via MyMemory.
+ */
+export function translateTextToSpanish(text: string, signal?: AbortSignal): Promise<string> {
+  return translateTextEnToEs(text, signal);
 }
 
 /**

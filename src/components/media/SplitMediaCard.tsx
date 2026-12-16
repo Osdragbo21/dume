@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CategoryBadge } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
+import { formatGenre } from '@/lib/media';
 import type { MediaCategory } from '@/types/media';
 
 export interface SplitMediaPlatformLink {
@@ -151,7 +152,7 @@ export function SplitMediaCard({
                 key={genre}
                 className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent"
               >
-                {genre}
+                {formatGenre(genre)}
               </span>
             ))}
             {platformLink ? (

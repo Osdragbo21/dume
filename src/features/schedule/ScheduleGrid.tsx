@@ -9,6 +9,7 @@ import { SplitCardSkeleton } from '@/components/ui/Skeleton';
 import { QuickAddControl } from '@/features/discover/QuickAddControl';
 import { formatLocalTime, formatScheduleCountdown } from '@/lib/date';
 import {
+  formatGenre,
   formatMediaFormat,
   formatReleaseStatus,
   getMediaDetailPath,
@@ -171,7 +172,10 @@ export function ScheduleGrid({
               }
               sourceLabel={formatReleaseStatus(item.media.releaseStatus)}
               score={item.media.averageScore}
-              synopsis={item.media.genres.slice(0, 3).join(' · ') || 'Estreno semanal en AniList'}
+              synopsis={
+                item.media.genres.slice(0, 3).map(formatGenre).join(' · ') ||
+                'Estreno semanal en AniList'
+              }
               genres={item.media.genres}
               imageUrl={item.media.coverImage.extraLarge || item.media.coverImage.large}
               to={getMediaDetailPath(item.media.category, item.media.anilistId)}

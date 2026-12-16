@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CategoryBadge } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
+import { formatGenre } from '@/lib/media';
 import type { MediaCategory } from '@/types/media';
 
 export interface MediaListRowProps {
@@ -75,7 +76,7 @@ export function MediaListRow({
               key={genre}
               className="rounded-full bg-muted-surface px-2 py-0.5 text-[11px] font-medium text-ink-secondary"
             >
-              {genre}
+              {formatGenre(genre)}
             </span>
           ))}
         </div>

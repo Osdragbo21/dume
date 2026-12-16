@@ -23,10 +23,13 @@ export const STALE_TIMES = {
   SCHEDULE: 1000 * 60 * 30,
   LIBRARY_BATCH_SYNC: 1000 * 60 * 45,
   SEARCH: 1000 * 60 * 10,
+  TRANSLATION: 1000 * 60 * 60 * 24 * 30,
 } as const;
 
-export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24;
+export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 30;
 export const QUERY_GC_TIME = 1000 * 60 * 60 * 24 * 7;
+/** Max 32-bit signed timer-safe GC window (~24 days) to avoid Node/browser TimeoutOverflowWarning. */
+export const TRANSLATION_GC_TIME = 1000 * 60 * 60 * 24 * 24;
 
 export function getMediaStaleTime(releaseStatus?: MediaReleaseStatus | null): number {
   return releaseStatus === 'FINISHED'
@@ -54,6 +57,7 @@ export const mediaQueryKeys = {
   generalNews: () => ['media', 'generalNews'] as const,
   recommendations: (seedIds: readonly number[]) =>
     ['media', 'recommendations', [...seedIds].sort((a, b) => a - b)] as const,
+  translation: (textHash: string) => ['media', 'translation', 'es', textHash] as const,
   schedule: (params: WeeklyScheduleParams) => ['media', 'schedule', params] as const,
 };
 

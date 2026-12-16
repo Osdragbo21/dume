@@ -1,4 +1,4 @@
-import { Check, EyeOff, LayoutGrid, List, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, EyeOff, Languages, LayoutGrid, List, Monitor, Moon, Sun } from 'lucide-react';
 import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge, CategoryBadge } from '@/components/ui/Badge';
@@ -58,6 +58,8 @@ export default function SettingsPage() {
   const setHideEpisodeSpoilers = usePreferencesStore((state) => state.setHideEpisodeSpoilers);
   const defaultLibraryView = usePreferencesStore((state) => state.defaultLibraryView);
   const setDefaultLibraryView = usePreferencesStore((state) => state.setDefaultLibraryView);
+  const autoTranslateSynopsis = usePreferencesStore((state) => state.autoTranslateSynopsis);
+  const setAutoTranslateSynopsis = usePreferencesStore((state) => state.setAutoTranslateSynopsis);
 
   return (
     <PageContainer className="space-y-8">
@@ -160,6 +162,26 @@ export default function SettingsPage() {
             onClick={() => setHideEpisodeSpoilers(!hideEpisodeSpoilers)}
           >
             {hideEpisodeSpoilers ? 'Activada' : 'Desactivada'}
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Languages className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium text-ink">Traducir sinopsis automáticamente</p>
+              <p className="text-xs text-ink-secondary">
+                Traduce al español las sinopsis de obras y episodios al abrirlos (caché de 30 días).
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant={autoTranslateSynopsis ? 'primary' : 'secondary'}
+            aria-pressed={autoTranslateSynopsis}
+            onClick={() => setAutoTranslateSynopsis(!autoTranslateSynopsis)}
+          >
+            {autoTranslateSynopsis ? 'Activada' : 'Desactivada'}
           </Button>
         </div>
 

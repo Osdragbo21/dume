@@ -26,6 +26,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
     getMediaEpisodes: vi.fn(),
     getEpisodeDetail: vi.fn(),
     getMediaNews: vi.fn(),
+    translateTextToSpanish: vi.fn(),
   };
 });
 
@@ -160,6 +161,7 @@ describe('MediaDetailPage', () => {
   const getEpisodesMock = vi.mocked(mediaService.getMediaEpisodes);
   const getEpisodeDetailMock = vi.mocked(mediaService.getEpisodeDetail);
   const getNewsMock = vi.mocked(mediaService.getMediaNews);
+  const translateMock = vi.mocked(mediaService.translateTextToSpanish);
 
   let repo: LocalLibraryRepository;
 
@@ -177,6 +179,7 @@ describe('MediaDetailPage', () => {
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
+      autoTranslateSynopsis: false,
     });
     vi.clearAllMocks();
   });
@@ -623,5 +626,100 @@ describe('MediaDetailPage', () => {
 
     expect(screen.getByText('Noticias no disponibles para este título')).toBeInTheDocument();
     expect(getNewsMock).not.toHaveBeenCalled();
+  });
+
+  it('traduce géneros y sinopsis bajo demanda, protege anti-spoilers, distingue JIKAN_UNAVAILABLE y sugiere Buscar en español', async () => {
+    const anime = makeAnimeItem({
+      synopsis: 'An elf mage travels north.',
+      streamingLinks: [
+        {
+          site: 'HIDIVE',
+          url: 'https://www.hidive.com/tv/frieren',
+          icon: null,
+          color: null,
+          isOfficial: true,
+          source: 'ANILIST',
+        },
+      ],
+    });
+    getDetailMock.mockResolvedValue(anime);
+    getMergedLinksMock.mockResolvedValue(anime.streamingLinks);
+    translateMock.mockImplementation(async (text) => `[ES] ${text}`);
+    getEpisodesMock
+      .mockResolvedValueOnce({
+        items: [
+          {
+            number: 1,
+            title: 'Inicio',
+            airedAt: null,
+            isFiller: false,
+            isRecap: false,
+            thumbnail: null,
+            streamUrl: null,
+            hasDetailedSynopsis: false,
+          },
+        ],
+        currentPage: 1,
+        lastPage: 1,
+        hasNextPage: false,
+        source: 'ANILIST_FALLBACK',
+        fallbackReason: 'JIKAN_UNAVAILABLE',
+      })
+      .mockResolvedValueOnce(makeEpisodesPage());
+    getEpisodeDetailMock.mockResolvedValue(makeEpisodeDetail(3, 'Spoiler detail for episode 3.'));
+
+    renderDetail();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    // Géneros traducidos al español
+    expect(screen.getByText('Aventura')).toBeInTheDocument();
+    expect(screen.getByText('Fantasía')).toBeInTheDocument();
+
+    // Bloque Buscar en español cuando no hay enlace oficial ES/LATAM
+    expect(screen.getByText('Global / EN')).toBeInTheDocument();
+    expect(screen.getByText('Buscar en español')).toBeInTheDocument();
+    const crSearch = screen.getByRole('link', { name: 'Crunchyroll ES' });
+    expect(crSearch).toHaveAttribute('target', '_blank');
+    expect(crSearch).toHaveAttribute('rel', 'noopener noreferrer');
+
+    // Traducción de sinopsis bajo demanda + Ver original
+    fireEvent.click(screen.getByRole('button', { name: 'Traducir al español' }));
+    await waitFor(() => {
+      expect(screen.getByText('[ES] An elf mage travels north.')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver original' }));
+    expect(screen.getByText('An elf mage travels north.')).toBeInTheDocument();
+
+    // Activar traducción automática y validar JIKAN_UNAVAILABLE + Reintentar + anti-spoilers
+    usePreferencesStore.setState({ autoTranslateSynopsis: true });
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/MyAnimeList\/Jikan no respondió a tiempo/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/E3 — Magia asesina/)).toBeInTheDocument();
+    });
+
+    translateMock.mockClear();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ver sinopsis' })[2]!);
+
+    await waitFor(() => {
+      expect(screen.getByText('Resumen oculto (anti-spoilers)')).toBeInTheDocument();
+    });
+    // No traduce automáticamente mientras está oculto por anti-spoilers
+    expect(translateMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revelar sinopsis' }));
+    await waitFor(() => {
+      expect(screen.getByText('[ES] Spoiler detail for episode 3.')).toBeInTheDocument();
+    });
   });
 });

@@ -87,6 +87,7 @@ describe('SettingsPage', () => {
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
+      autoTranslateSynopsis: false,
     });
   });
 
@@ -106,6 +107,10 @@ describe('SettingsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Activada' }));
     expect(usePreferencesStore.getState().hideEpisodeSpoilers).toBe(false);
+
+    const disabledToggles = screen.getAllByRole('button', { name: 'Desactivada' });
+    fireEvent.click(disabledToggles[1]!);
+    expect(usePreferencesStore.getState().autoTranslateSynopsis).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
     expect(usePreferencesStore.getState().defaultLibraryView).toBe('list');

@@ -136,6 +136,8 @@ export function MediaEpisodesTab({
   const data = episodesQuery.data;
   const episodes = data?.items ?? [];
   const isFallback = media.malId === null || data?.source === 'ANILIST_FALLBACK';
+  const isNoMalId = data?.fallbackReason === 'NO_MAL_ID' || media.malId === null;
+  const isJikanUnavailable = isFallback && !isNoMalId;
 
   if (episodes.length === 0) {
     return (
@@ -152,13 +154,29 @@ export function MediaEpisodesTab({
       {isFallback ? (
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-2xl border border-accent/30 bg-accent-soft/45 px-4 py-3 text-xs text-ink-secondary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/30 bg-accent-soft/45 px-4 py-3 text-xs text-ink-secondary"
         >
-          <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-          <p>
-            Este título no cuenta con ficha enlazada en MyAnimeList. Mostramos la lista base de
-            episodios desde AniList sin sinopsis externas detalladas.
-          </p>
+          <div className="flex items-start gap-2.5">
+            <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+            <p>
+              {isJikanUnavailable
+                ? 'MyAnimeList/Jikan no respondió a tiempo. Mostramos la lista base de episodios desde AniList.'
+                : 'Este título no cuenta con ficha enlazada en MyAnimeList. Mostramos la lista base de episodios desde AniList sin sinopsis externas detalladas.'}
+            </p>
+          </div>
+
+          {isJikanUnavailable ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+              onClick={() => {
+                void episodesQuery.refetch();
+              }}
+            >
+              Reintentar
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

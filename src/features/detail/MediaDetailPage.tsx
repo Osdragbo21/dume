@@ -240,6 +240,7 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
           {activeTab === 'overview' ? (
             <MediaOverviewSection
               media={media}
+              mediaTitle={title}
               streamingLinks={streamingLinks}
               isEnrichingLinks={isEnrichingLinks}
             />

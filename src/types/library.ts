@@ -15,6 +15,7 @@ export interface UserPreferences {
   titleLanguage: TitleLanguage;
   hideEpisodeSpoilers: boolean;
   defaultLibraryView: LibraryViewMode;
+  autoTranslateSynopsis?: boolean;
 }
 
 export interface LibraryEntry {

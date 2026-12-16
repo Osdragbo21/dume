@@ -40,6 +40,7 @@ describe('PWA manifest, icons & Workbox runtime caching', () => {
       'https://api.jikan.moe/v4/anime/1/episodes',
       'https://ramenparados.com/wp-json/wp/v2/posts',
       'https://api.rss2json.com/v1/api.json?rss_url=test',
+      'https://api.mymemory.translated.net/get?q=hello&langpair=en|es',
     ];
 
     for (const sampleUrl of networkOnlyUrls) {

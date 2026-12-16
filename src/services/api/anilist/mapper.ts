@@ -411,7 +411,7 @@ function extractEpisodeNumber(title: string, fallbackNumber: number): number {
     }
   }
 
-  const leadingMatch = /^\s*#?(\d+)\s*(?:[-–:.]|$)/.exec(title);
+  const leadingMatch = /^\s*#?(\d+)\s*(?:[-–—:|.]|$)/.exec(title);
   if (leadingMatch?.[1]) {
     const parsed = Number.parseInt(leadingMatch[1], 10);
     if (Number.isSafeInteger(parsed) && parsed > 0) {
@@ -420,6 +420,24 @@ function extractEpisodeNumber(title: string, fallbackNumber: number): number {
   }
 
   return fallbackNumber;
+}
+
+/**
+ * Removes redundant leading episode number prefixes such as "Episode 48 - " or "Ep. 48 — "
+ * because cards already display `E{number} — {title}`.
+ */
+export function cleanEpisodeTitle(rawTitle: string, episodeNumber: number): string {
+  const trimmed = rawTitle.trim();
+  if (!trimmed) {
+    return `Episodio ${episodeNumber}`;
+  }
+
+  const stripped = trimmed
+    .replace(/^\s*(?:episode|episodio|ep\.?|e)\s*#?\s*\d+\s*(?:[-–—:|.]\s*)?/i, '')
+    .replace(/^\s*#?\d+\s*(?:[-–—:|.]\s+)/, '')
+    .trim();
+
+  return stripped.length > 0 ? stripped : `Episodio ${episodeNumber}`;
 }
 
 export function mapAniListPageInfo(raw: unknown): MediaPageInfo {
@@ -496,17 +514,19 @@ export function mapAniListStreamingEpisodesToFallback(
     return [];
   }
 
-  return episodes.map((episode, index) => {
-    const number = extractEpisodeNumber(episode.title, index + 1);
-    return {
-      number,
-      title: episode.title.trim() || `Episodio ${number}`,
-      airedAt: null,
-      isFiller: false,
-      isRecap: false,
-      thumbnail: episode.thumbnail ?? null,
-      streamUrl: episode.url || null,
-      hasDetailedSynopsis: false,
-    };
-  });
+  return episodes
+    .map((episode, index) => {
+      const number = extractEpisodeNumber(episode.title, index + 1);
+      return {
+        number,
+        title: cleanEpisodeTitle(episode.title, number),
+        airedAt: null,
+        isFiller: false,
+        isRecap: false,
+        thumbnail: episode.thumbnail ?? null,
+        streamUrl: episode.url || null,
+        hasDetailedSynopsis: false,
+      };
+    })
+    .sort((a, b) => a.number - b.number);
 }

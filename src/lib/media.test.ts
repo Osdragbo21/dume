@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAiringCountdown } from './date';
-import { formatTrackStatus, getMediaDetailPath, getPreferredTitle } from './media';
+import { formatGenre, formatTrackStatus, getMediaDetailPath, getPreferredTitle } from './media';
 
 describe('media helpers', () => {
   it('resuelve getPreferredTitle según la preferencia del usuario y aplica fallback automático', () => {
@@ -47,5 +47,16 @@ describe('media helpers', () => {
     expect(formatAiringCountdown(nowSec + 45 * 60, nowMs)).toBe('En 45m');
     expect(formatAiringCountdown(nowSec + (3 * 3600 + 20 * 60), nowMs)).toBe('En 3h 20m');
     expect(formatAiringCountdown(nowSec + (2 * 86400 + 5 * 3600), nowMs)).toBe('En 2d 5h');
+  });
+
+  it('traduce géneros oficiales de AniList al español y conserva desconocidos', () => {
+    expect(formatGenre('Action')).toBe('Acción');
+    expect(formatGenre('Adventure')).toBe('Aventura');
+    expect(formatGenre('Fantasy')).toBe('Fantasía');
+    expect(formatGenre('Sci-Fi')).toBe('Ciencia ficción');
+    expect(formatGenre('Slice of Life')).toBe('Recuentos de la vida');
+    expect(formatGenre('Mahou Shoujo')).toBe('Chicas mágicas');
+    expect(formatGenre('Thriller')).toBe('Suspenso');
+    expect(formatGenre('Seinen')).toBe('Seinen');
   });
 });

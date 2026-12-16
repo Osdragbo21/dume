@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter } from 'react-router';
@@ -65,19 +66,24 @@ describe('Streaming/Catalog components', () => {
 
   it('protects episode synopsis with anti-spoilers and reveals it on explicit click', () => {
     const onMarkWatched = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 
     render(
-      <EpisodeCard
-        number={3}
-        seriesTitle="Sousou no Frieren"
-        title="Magia asesina"
-        airedAt="29/09/2023"
-        duration="24m"
-        synopsis="Detalle secreto del episodio 3."
-        userProgress={2}
-        hideEpisodeSpoilers={true}
-        onMarkWatched={onMarkWatched}
-      />,
+      <QueryClientProvider client={queryClient}>
+        <EpisodeCard
+          number={3}
+          seriesTitle="Sousou no Frieren"
+          title="Magia asesina"
+          airedAt="29/09/2023"
+          duration="24m"
+          synopsis="Detalle secreto del episodio 3."
+          userProgress={2}
+          hideEpisodeSpoilers={true}
+          onMarkWatched={onMarkWatched}
+        />
+      </QueryClientProvider>,
     );
 
     expect(screen.getByText('Resumen oculto (anti-spoilers)')).toBeInTheDocument();

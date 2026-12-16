@@ -40,6 +40,7 @@ export function BackupSection() {
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
   const hideEpisodeSpoilers = usePreferencesStore((state) => state.hideEpisodeSpoilers);
   const defaultLibraryView = usePreferencesStore((state) => state.defaultLibraryView);
+  const autoTranslateSynopsis = usePreferencesStore((state) => state.autoTranslateSynopsis);
   const applyPreferences = usePreferencesStore((state) => state.applyPreferences);
 
   const handleExport = async () => {
@@ -52,6 +53,7 @@ export function BackupSection() {
         titleLanguage,
         hideEpisodeSpoilers,
         defaultLibraryView,
+        autoTranslateSynopsis,
       });
 
       const filename = `dume-backup-${formatLocalDateStamp()}.json`;

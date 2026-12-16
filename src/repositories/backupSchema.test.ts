@@ -12,6 +12,7 @@ function makePreferences(): UserPreferences {
     titleLanguage: 'romaji',
     hideEpisodeSpoilers: true,
     defaultLibraryView: 'grid',
+    autoTranslateSynopsis: false,
   };
 }
 
@@ -138,6 +139,26 @@ describe('backupSchema', () => {
       expect(result.issues.some((issue) => issue.includes('progress'))).toBe(true);
       expect(result.issues.some((issue) => issue.includes('score'))).toBe(true);
       expect(result.issues.some((issue) => issue.includes('id'))).toBe(true);
+    }
+  });
+
+  it('acepta respaldos previos sin autoTranslateSynopsis fijando false por defecto', () => {
+    const legacyJson = JSON.stringify({
+      schemaVersion: 1,
+      exportedAt: '2026-11-01T00:00:00.000Z',
+      entries: [makeEntry()],
+      preferences: {
+        theme: 'dark',
+        titleLanguage: 'romaji',
+        hideEpisodeSpoilers: true,
+        defaultLibraryView: 'grid',
+      },
+    });
+
+    const result = parseBackupJson(legacyJson);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.preferences.autoTranslateSynopsis).toBe(false);
     }
   });
 });

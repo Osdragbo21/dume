@@ -1,18 +1,9 @@
-import {
-  Calendar,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Eye,
-  Play,
-  ShieldAlert,
-} from 'lucide-react';
+import { Calendar, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Play } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Skeleton } from '@/components/ui/Skeleton';
 import { cn } from '@/lib/cn';
+import { EpisodeSynopsisBody } from './EpisodeSynopsisBody';
 
 export interface EpisodeCardProps {
   number: number;
@@ -34,71 +25,6 @@ export interface EpisodeCardProps {
   onToggleExpand?: () => void;
   onMarkWatched?: (episodeNumber: number) => void;
   className?: string;
-}
-
-interface SynopsisContentProps {
-  synopsis: string;
-  isSpoilerGuarded: boolean;
-  isLoadingSynopsis: boolean;
-  hasDetailedSynopsis: boolean;
-  onRevealSpoiler: () => void;
-}
-
-function EpisodeSynopsisBody({
-  synopsis,
-  isSpoilerGuarded,
-  isLoadingSynopsis,
-  hasDetailedSynopsis,
-  onRevealSpoiler,
-}: SynopsisContentProps) {
-  if (isLoadingSynopsis) {
-    return (
-      <div aria-label="Cargando sinopsis del episodio" className="space-y-2 py-1">
-        <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-5/6" />
-        <Skeleton className="h-3 w-2/3" />
-      </div>
-    );
-  }
-
-  if (!hasDetailedSynopsis && !synopsis) {
-    return (
-      <p className="text-xs italic leading-relaxed text-ink-muted">
-        Sinopsis detallada no disponible para este episodio.
-      </p>
-    );
-  }
-
-  if (isSpoilerGuarded) {
-    return (
-      <div className="space-y-2 rounded-xl border border-line bg-surface/80 p-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-gold">
-          <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>Resumen oculto (anti-spoilers)</span>
-        </div>
-        <p
-          aria-hidden="true"
-          className="line-clamp-2 select-none text-xs text-ink-muted blur-[4px]"
-        >
-          {synopsis || 'Contenido del episodio protegido contra spoilers.'}
-        </p>
-        <Button
-          size="sm"
-          variant="secondary"
-          leftIcon={<Eye className="size-3.5" aria-hidden="true" />}
-          onClick={onRevealSpoiler}
-        >
-          Revelar sinopsis
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <p className="text-xs leading-relaxed text-ink-secondary">
-      {synopsis || 'Sin sinopsis disponible en MyAnimeList para este episodio.'}
-    </p>
-  );
 }
 
 /**

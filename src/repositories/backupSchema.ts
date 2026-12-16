@@ -49,6 +49,11 @@ export const userPreferencesSchema = z.object({
   defaultLibraryView: z.enum(['grid', 'list'], {
     error: 'defaultLibraryView debe ser grid o list.',
   }),
+  autoTranslateSynopsis: z
+    .boolean({
+      error: 'autoTranslateSynopsis debe ser booleano.',
+    })
+    .default(false),
 });
 
 export const mediaSummarySchema = z.object({

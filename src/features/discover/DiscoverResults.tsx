@@ -9,6 +9,7 @@ import { ListRowSkeleton, MediaCardSkeleton, SplitCardSkeleton } from '@/compone
 import { formatAiringCountdown } from '@/lib/date';
 import {
   formatCountLabel,
+  formatGenre,
   formatMediaFormat,
   formatReleaseStatus,
   getMediaDetailPath,
@@ -202,7 +203,9 @@ export function DiscoverResults({
                   sourceLabel={formatReleaseStatus(item.releaseStatus)}
                   score={item.averageScore}
                   rank={index + 1}
-                  synopsis={item.genres.slice(0, 3).join(' · ') || 'Catálogo AniList'}
+                  synopsis={
+                    item.genres.slice(0, 3).map(formatGenre).join(' · ') || 'Catálogo AniList'
+                  }
                   genres={item.genres}
                   imageUrl={item.coverImage.extraLarge || item.coverImage.large}
                   to={getMediaDetailPath(item.category, item.anilistId)}

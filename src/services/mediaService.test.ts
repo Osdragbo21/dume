@@ -194,10 +194,11 @@ describe('mediaService', () => {
 
       expect(fetchMock).not.toHaveBeenCalled();
       expect(result.source).toBe('ANILIST_FALLBACK');
+      expect(result.fallbackReason).toBe('NO_MAL_ID');
       expect(result.items).toHaveLength(1);
       expect(result.items[0]).toMatchObject({
         number: 1,
-        title: 'Episode 1 - Comienzo',
+        title: 'Comienzo',
         thumbnail: 'https://cdn.example.com/ep1.jpg',
         streamUrl: 'https://www.crunchyroll.com/watch/1',
         hasDetailedSynopsis: false,
@@ -265,6 +266,7 @@ describe('mediaService', () => {
       });
 
       expect(result.source).toBe('ANILIST_FALLBACK');
+      expect(result.fallbackReason).toBe('JIKAN_UNAVAILABLE');
       expect(result.items).toHaveLength(2);
       expect(result.items[0]?.title).toBe('Episodio 1');
       expect(result.items[1]?.title).toBe('Episodio 2');
