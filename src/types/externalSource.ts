@@ -1,3 +1,5 @@
+export type ExternalSourceMode = 'off' | 'cloud' | 'local';
+
 export interface ExternalProviderInfo {
   id: string;
   name: string;

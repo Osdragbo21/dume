@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { EXTERNAL_SOURCE_TIMEOUTS, normalizeExternalBaseUrl } from '@/config/externalSourcePresets';
 import { ApiError, createAbortError, createTimeoutSignal } from '@/services/api/rateLimiter';
-import { normalizeExternalBaseUrl } from '@/stores/useExternalSourceStore';
 import type {
   ExternalEpisodesResponse,
   ExternalHealthResponse,
@@ -8,7 +8,8 @@ import type {
   ExternalSourcesResponse,
 } from '@/types/externalSource';
 
-export const EXTERNAL_SOURCE_TIMEOUT_MS = 10_000;
+export const EXTERNAL_SOURCE_TIMEOUT_MS: number = EXTERNAL_SOURCE_TIMEOUTS.local;
+export const EXTERNAL_SOURCE_CLOUD_TIMEOUT_MS: number = EXTERNAL_SOURCE_TIMEOUTS.cloud;
 
 export function parseSafeHttpUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl) {
@@ -84,6 +85,7 @@ async function externalSourceFetchJson(
   baseUrl: string,
   path: string,
   signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
 ): Promise<unknown> {
   const normalizedBase = normalizeExternalBaseUrl(baseUrl);
   if (!normalizedBase) {
@@ -98,7 +100,7 @@ async function externalSourceFetchJson(
     throw createAbortError(signal);
   }
 
-  const timeout = createTimeoutSignal(EXTERNAL_SOURCE_TIMEOUT_MS, signal);
+  const timeout = createTimeoutSignal(timeoutMs, signal);
 
   try {
     const response = await fetch(`${normalizedBase}${path}`, {
@@ -174,8 +176,9 @@ function parseWithSchema<T>(schema: z.ZodType<T>, raw: unknown, endpointName: st
 export async function fetchExternalHealth(
   baseUrl: string,
   signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
 ): Promise<ExternalHealthResponse> {
-  const raw = await externalSourceFetchJson(baseUrl, '/api/health', signal);
+  const raw = await externalSourceFetchJson(baseUrl, '/api/health', signal, timeoutMs);
   const parsed = parseWithSchema(healthResponseSchema, raw, '/api/health');
 
   if (!parsed.ok) {
@@ -194,6 +197,7 @@ export async function fetchExternalSearch(
   query: string,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
 ): Promise<ExternalSearchResponse> {
   const trimmedQuery = query.trim();
   const safeProvider = encodeURIComponent(provider.trim());
@@ -202,6 +206,7 @@ export async function fetchExternalSearch(
     baseUrl,
     `/api/search?q=${safeQuery}&provider=${safeProvider}`,
     signal,
+    timeoutMs,
   );
   const parsed = parseWithSchema(searchResponseSchema, raw, '/api/search');
 
@@ -223,6 +228,7 @@ export async function fetchExternalEpisodes(
   slug: string,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
 ): Promise<ExternalEpisodesResponse> {
   const safeSlug = encodeURIComponent(slug.trim());
   const safeProvider = encodeURIComponent(provider.trim());
@@ -230,6 +236,7 @@ export async function fetchExternalEpisodes(
     baseUrl,
     `/api/episodes/${safeSlug}?provider=${safeProvider}`,
     signal,
+    timeoutMs,
   );
   const parsed = parseWithSchema(episodesResponseSchema, raw, '/api/episodes');
 
@@ -251,6 +258,7 @@ export async function fetchExternalEpisodeSources(
   episode: number,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
 ): Promise<ExternalSourcesResponse> {
   const safeSlug = encodeURIComponent(slug.trim());
   const safeProvider = encodeURIComponent(provider.trim());
@@ -258,6 +266,7 @@ export async function fetchExternalEpisodeSources(
     baseUrl,
     `/api/sources/${safeSlug}/${episode}?provider=${safeProvider}`,
     signal,
+    timeoutMs,
   );
   const parsed = parseWithSchema(sourcesResponseSchema, raw, '/api/sources');
 

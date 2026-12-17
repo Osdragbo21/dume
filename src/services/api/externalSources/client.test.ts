@@ -157,4 +157,33 @@ describe('externalSources client', () => {
       status: 502,
     });
   });
+
+  it('respeta timeoutMs personalizado para modo nube vs local', async () => {
+    vi.useFakeTimers();
+
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              const err = new Error('Timeout');
+              err.name = 'AbortError';
+              reject(err);
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    const pending = fetchExternalHealth('https://cloud.example.com', undefined, 45_000);
+    const rejection = expect(pending).rejects.toMatchObject({
+      provider: 'EXTERNAL_SOURCE',
+      status: 504,
+      retryable: true,
+    });
+
+    await vi.advanceTimersByTimeAsync(45_000);
+    await rejection;
+  });
 });

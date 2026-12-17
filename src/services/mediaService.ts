@@ -362,8 +362,9 @@ export async function getMergedStreamingLinks(
 export function checkExternalSourceHealth(
   baseUrl: string,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<ExternalHealthResponse> {
-  return fetchExternalHealth(baseUrl, signal);
+  return fetchExternalHealth(baseUrl, signal, timeoutMs);
 }
 
 export function searchExternalSource(
@@ -371,8 +372,9 @@ export function searchExternalSource(
   query: string,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<ExternalSearchResponse> {
-  return fetchExternalSearch(baseUrl, query, provider, signal);
+  return fetchExternalSearch(baseUrl, query, provider, signal, timeoutMs);
 }
 
 export function getExternalEpisodes(
@@ -380,8 +382,9 @@ export function getExternalEpisodes(
   slug: string,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<ExternalEpisodesResponse> {
-  return fetchExternalEpisodes(baseUrl, slug, provider, signal);
+  return fetchExternalEpisodes(baseUrl, slug, provider, signal, timeoutMs);
 }
 
 export function getExternalEpisodeSources(
@@ -390,6 +393,7 @@ export function getExternalEpisodeSources(
   episode: number,
   provider: string,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<ExternalSourcesResponse> {
-  return fetchExternalEpisodeSources(baseUrl, slug, episode, provider, signal);
+  return fetchExternalEpisodeSources(baseUrl, slug, episode, provider, signal, timeoutMs);
 }

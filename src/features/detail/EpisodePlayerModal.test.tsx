@@ -120,11 +120,14 @@ function renderPlayer(onMarkEpisodeWatched = vi.fn()) {
 describe('EpisodePlayerModal', () => {
   beforeEach(() => {
     resetExternalSourceStore();
-    useExternalSourceStore.getState().setBaseUrl('http://localhost:4000');
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'http://localhost:4000');
+    vi.stubEnv('VITE_EXTERNAL_CLOUD_URL', 'https://cloud.onrender.com');
+    useExternalSourceStore.getState().setMode('local');
     vi.clearAllMocks();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     resetExternalSourceStore();
   });
 
@@ -315,5 +318,81 @@ describe('EpisodePlayerModal', () => {
         'true',
       );
     });
+  });
+
+  it('ofrece Cambiar a Modo Nube ante fallo de red en Modo Completo y cambia latanime a tioanime', async () => {
+    useExternalSourceStore.getState().setPreferredProvider('latanime');
+
+    vi.mocked(mediaService.searchExternalSource).mockImplementation(
+      async (baseUrl, query, provider) => {
+        if (baseUrl === 'http://localhost:4000') {
+          throw new ApiError('Offline', {
+            provider: 'EXTERNAL_SOURCE',
+            status: 0,
+            retryable: true,
+          });
+        }
+        return {
+          query,
+          provider,
+          results: [
+            {
+              slug: 'sousou-no-frieren',
+              title: 'Sousou no Frieren',
+              type: 'TV',
+              coverUrl: null,
+              provider,
+            },
+          ],
+        };
+      },
+    );
+
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'sousou-no-frieren',
+      provider: 'tioanime',
+      episodes: [{ number: 1, url: null }],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'sousou-no-frieren',
+      episode: 1,
+      provider: 'tioanime',
+      sources: [
+        {
+          server: 'CloudServer',
+          kind: 'mp4',
+          url: 'https://cloud.test/ep1.mp4',
+          language: 'SUB',
+          priority: 1,
+        },
+      ],
+    });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByText('El equipo anfitrión parece apagado')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cambiar a Modo Nube' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /CloudServer/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    expect(useExternalSourceStore.getState().mode).toBe('cloud');
+    expect(mediaService.searchExternalSource).toHaveBeenLastCalledWith(
+      'https://cloud.onrender.com',
+      'Sousou no Frieren',
+      'tioanime',
+      expect.any(AbortSignal),
+      45_000,
+    );
   });
 });

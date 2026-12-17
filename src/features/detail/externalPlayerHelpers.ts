@@ -3,6 +3,7 @@ import type { EpisodeSummary } from '@/types/episode';
 import type {
   ExternalEpisodeItem,
   ExternalSourceLanguage,
+  ExternalSourceMode,
   ExternalVideoSource,
 } from '@/types/externalSource';
 
@@ -83,18 +84,56 @@ export function computeEpisodeNeighbors(
   return { prevEpisode, nextEpisode };
 }
 
-export function describeExternalPlayerError(error: unknown): {
+export function resolveCloudFallbackProvider(currentProvider: string): string {
+  const normalized = currentProvider.trim().toLowerCase();
+  if (normalized === 'latanime' || normalized === 'jkanime') {
+    return 'tioanime';
+  }
+  return currentProvider;
+}
+
+export function shouldOfferCloudFallback(
+  error: unknown,
+  mode: ExternalSourceMode,
+  hasCloudPreset: boolean,
+): boolean {
+  if (mode !== 'local' || !hasCloudPreset) {
+    return false;
+  }
+  return error instanceof ApiError && (error.status === 0 || error.status === 504);
+}
+
+export function describeExternalPlayerError(
+  error: unknown,
+  mode: ExternalSourceMode = 'local',
+): {
   title: string;
   description: string;
 } {
   if (error instanceof ApiError) {
     if (error.status === 0) {
+      if (mode === 'cloud') {
+        return {
+          title: 'El servidor en la nube está despertando',
+          description:
+            'No pudimos completar la conexión inicial tras inactividad. Reintenta en unos segundos.',
+        };
+      }
       return {
-        title: 'Microservicio externo desconectado',
+        title: 'El equipo anfitrión parece apagado',
         description:
-          'No pudimos contactar con tu servidor de video. Comprueba que dume-sources esté encendido y accesible desde este dispositivo.',
+          'No pudimos contactar con el servidor de Modo Completo. Comprueba que tu equipo esté encendido o cambia a Modo Nube.',
       };
     }
+
+    if (error.status === 504 && mode === 'cloud') {
+      return {
+        title: 'El servidor en la nube está despertando',
+        description:
+          'El servidor en la nube tardó demasiado en responder tras inactividad. Intenta de nuevo en unos segundos.',
+      };
+    }
+
     if (error.status === 502 || error.status === 504) {
       return {
         title: `El proveedor devolvió error ${error.status}`,
@@ -102,6 +141,7 @@ export function describeExternalPlayerError(error: unknown): {
           'La fuente externa tardó demasiado o falló al extraer los enlaces. Puedes reintentar o cambiar al otro proveedor.',
       };
     }
+
     return {
       title: 'Error al consultar fuentes',
       description: error.message,

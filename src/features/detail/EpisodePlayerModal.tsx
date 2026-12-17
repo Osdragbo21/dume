@@ -1,9 +1,10 @@
 import { AnimatePresence, m } from 'framer-motion';
-import { AlertTriangle, RefreshCw, Tv, X } from 'lucide-react';
+import { AlertTriangle, Cloud, RefreshCw, Tv, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { getExternalSourcePresets } from '@/config/externalSourcePresets';
 import {
   useExternalEpisodeSources,
   useExternalEpisodes,
@@ -27,7 +28,9 @@ import {
   buildSourceSelectionKey,
   computeEpisodeNeighbors,
   describeExternalPlayerError,
+  resolveCloudFallbackProvider,
   resolveEffectiveLanguageAndSources,
+  shouldOfferCloudFallback,
 } from './externalPlayerHelpers';
 
 export interface EpisodePlayerModalProps {
@@ -53,10 +56,12 @@ function EpisodePlayerDialog({
   onMarkEpisodeWatched,
 }: EpisodePlayerDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const mode = useExternalSourceStore((state) => state.mode);
   const baseUrl = useExternalSourceStore((state) => state.baseUrl);
   const preferredProvider = useExternalSourceStore((state) => state.preferredProvider);
   const availableProviders = useExternalSourceStore((state) => state.availableProviders);
   const slugOverrides = useExternalSourceStore((state) => state.slugOverrides);
+  const setMode = useExternalSourceStore((state) => state.setMode);
   const setSlugOverride = useExternalSourceStore((state) => state.setSlugOverride);
   const clearSlugOverride = useExternalSourceStore((state) => state.clearSlugOverride);
 
@@ -92,6 +97,7 @@ function EpisodePlayerDialog({
 
   const searchQuery = useExternalMatchSearch({
     baseUrl,
+    mode,
     provider: activeProvider,
     query: effectiveQuery,
     enabled: Boolean(baseUrl),
@@ -106,6 +112,7 @@ function EpisodePlayerDialog({
 
   const episodesQuery = useExternalEpisodes({
     baseUrl,
+    mode,
     provider: activeProvider,
     slug: resolvedSlug,
     enabled: Boolean(baseUrl && resolvedSlug),
@@ -113,6 +120,7 @@ function EpisodePlayerDialog({
 
   const sourcesQuery = useExternalEpisodeSources({
     baseUrl,
+    mode,
     provider: activeProvider,
     slug: resolvedSlug,
     episodeNumber: activeEpisode,
@@ -180,7 +188,18 @@ function EpisodePlayerDialog({
   const isLoadingPlayer =
     searchQuery.isLoading || (Boolean(resolvedSlug) && sourcesQuery.isLoading);
   const playerError = searchQuery.error ?? sourcesQuery.error;
-  const errorDetails = playerError ? describeExternalPlayerError(playerError) : null;
+  const errorDetails = playerError ? describeExternalPlayerError(playerError, mode) : null;
+  const presets = getExternalSourcePresets();
+  const canSwitchToCloud = shouldOfferCloudFallback(playerError, mode, Boolean(presets.cloud));
+
+  const handleSwitchToCloudMode = useCallback(() => {
+    if (!setMode('cloud')) {
+      return;
+    }
+    setActiveProvider((prev) => resolveCloudFallbackProvider(prev));
+    setServerSelection(null);
+    setCustomQuery(null);
+  }, [setMode]);
 
   return (
     <m.div
@@ -219,7 +238,13 @@ function EpisodePlayerDialog({
       {isLoadingPlayer ? (
         <div aria-label="Cargando reproductor" className="space-y-3">
           <Skeleton rounded="xl" className="aspect-video w-full" />
-          <Skeleton className="h-4 w-44" />
+          {mode === 'cloud' ? (
+            <p className="text-xs font-medium text-accent">
+              Conectando / despertando servidor en la nube...
+            </p>
+          ) : (
+            <Skeleton className="h-4 w-44" />
+          )}
         </div>
       ) : errorDetails ? (
         <section
@@ -240,7 +265,16 @@ function EpisodePlayerDialog({
             >
               Reintentar
             </Button>
-            {alternateProvider ? (
+            {canSwitchToCloud ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<Cloud className="size-3.5" aria-hidden="true" />}
+                onClick={handleSwitchToCloudMode}
+              >
+                Cambiar a Modo Nube
+              </Button>
+            ) : alternateProvider ? (
               <Button
                 size="sm"
                 variant="secondary"

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/services/api/rateLimiter';
 import * as mediaService from '@/services/mediaService';
 import type * as MediaServiceModule from '@/services/mediaService';
 import { resetExternalSourceStore, useExternalSourceStore } from '@/stores/useExternalSourceStore';
@@ -14,63 +15,151 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
 });
 
 describe('ExternalSourceSection', () => {
-  const originalLocation = window.location;
-
   beforeEach(() => {
     resetExternalSourceStore();
     vi.clearAllMocks();
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'https://local.ts.net');
+    vi.stubEnv('VITE_EXTERNAL_CLOUD_URL', 'https://cloud.onrender.com');
   });
 
   afterEach(() => {
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: originalLocation,
-    });
+    vi.unstubAllEnvs();
+    resetExternalSourceStore();
   });
 
-  it('prueba la conexión contra /api/health, actualiza proveedores y permite desconectar', async () => {
-    vi.mocked(mediaService.checkExternalSourceHealth).mockResolvedValueOnce({
-      ok: true,
-      name: 'dume-sources',
-      version: '1.0.0',
-      providers: [
-        { id: 'tioanime', name: 'TioAnime' },
-        { id: 'animeflv', name: 'AnimeFLV' },
-      ],
-    });
+  it('permite elegir Modo Completo y Modo Nube, verifica salud y permite desactivar', async () => {
+    vi.mocked(mediaService.checkExternalSourceHealth)
+      .mockResolvedValueOnce({
+        ok: true,
+        name: 'dume-sources',
+        version: '1.1.0',
+        providers: [
+          { id: 'tioanime', name: 'TioAnime' },
+          { id: 'latanime', name: 'LatAnime' },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        name: 'dume-sources',
+        version: '1.1.0',
+        providers: [{ id: 'tioanime', name: 'TioAnime' }],
+      });
 
     render(<ExternalSourceSection />);
 
-    const input = screen.getByLabelText('URL del servicio externo');
-    fireEvent.change(input, { target: { value: 'http://localhost:4000/' } });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('Inactivo')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Probar conexión' }));
+      fireEvent.click(screen.getByRole('button', { name: /Modo Completo/i }));
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Conectado a dume-sources v1\.0\.0/)).toBeInTheDocument();
+      expect(screen.getByText(/Conectado a dume-sources v1\.1\.0/)).toBeInTheDocument();
     });
-    expect(useExternalSourceStore.getState().baseUrl).toBe('http://localhost:4000');
+    expect(mediaService.checkExternalSourceHealth).toHaveBeenNthCalledWith(
+      1,
+      'https://local.ts.net',
+      expect.any(AbortSignal),
+      10_000,
+    );
+    expect(useExternalSourceStore.getState().mode).toBe('local');
 
-    fireEvent.click(screen.getByRole('button', { name: 'AnimeFLV' }));
-    expect(useExternalSourceStore.getState().preferredProvider).toBe('animeflv');
+    fireEvent.click(screen.getByRole('button', { name: 'LatAnime' }));
+    expect(useExternalSourceStore.getState().preferredProvider).toBe('latanime');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Desconectar' }));
-    expect(useExternalSourceStore.getState().baseUrl).toBe('');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Modo Nube/i }));
+    });
+
+    await waitFor(() => {
+      expect(mediaService.checkExternalSourceHealth).toHaveBeenNthCalledWith(
+        2,
+        'https://cloud.onrender.com',
+        expect.any(AbortSignal),
+        45_000,
+      );
+    });
+    expect(useExternalSourceStore.getState().mode).toBe('cloud');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivar' }));
+    expect(useExternalSourceStore.getState().mode).toBe('off');
+    expect(screen.getByText('Inactivo')).toBeInTheDocument();
   });
 
-  it('muestra aviso de Mixed Content cuando la app corre en HTTPS con URL http externa', () => {
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: { ...originalLocation, protocol: 'https:' },
-    });
-
+  it('abre y cierra el popover accesible (i) con clic, Escape y clic fuera', () => {
     render(<ExternalSourceSection />);
 
-    const input = screen.getByLabelText('URL del servicio externo');
-    fireEvent.change(input, { target: { value: 'http://192.168.1.40:4000' } });
+    const infoButton = screen.getByRole('button', { name: 'Información sobre los modos' });
+    expect(infoButton).toHaveAttribute('aria-expanded', 'false');
 
-    expect(screen.getByText(/Esta app se está ejecutando bajo HTTPS/i)).toBeInTheDocument();
+    fireEvent.click(infoButton);
+    expect(infoButton).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByText(/doblaje Latino y Donghua.*equipo anfitrión esté encendido/i),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(infoButton).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(infoButton);
+    expect(infoButton).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.mouseDown(document.body);
+    expect(infoButton).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('deshabilita el modo sin env var y diferencia mensajes de error entre local y nube', async () => {
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'https://local.ts.net');
+    vi.stubEnv('VITE_EXTERNAL_CLOUD_URL', '');
+
+    vi.mocked(mediaService.checkExternalSourceHealth).mockRejectedValueOnce(
+      new ApiError('Offline', { provider: 'EXTERNAL_SOURCE', status: 0, retryable: true }),
+    );
+
+    const { rerender } = render(<ExternalSourceSection />);
+
+    const cloudButton = screen.getByRole('button', { name: /Modo Nube/i });
+    expect(cloudButton).toBeDisabled();
+    expect(screen.getByText('No configurado en este entorno')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Modo Completo/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/El equipo anfitrión parece apagado/i)).toBeInTheDocument();
+    });
+
+    vi.stubEnv('VITE_EXTERNAL_CLOUD_URL', 'https://cloud.onrender.com');
+    rerender(<ExternalSourceSection />);
+    vi.mocked(mediaService.checkExternalSourceHealth).mockRejectedValueOnce(
+      new ApiError('Timeout', { provider: 'EXTERNAL_SOURCE', status: 504, retryable: true }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Modo Nube/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/El servidor en la nube está despertando/i)).toBeInTheDocument();
+    });
+  });
+
+  it('aborta /api/health pendiente al desmontar el componente', () => {
+    let capturedSignal: AbortSignal | undefined;
+    vi.mocked(mediaService.checkExternalSourceHealth).mockImplementationOnce(
+      (_url, signal) =>
+        new Promise(() => {
+          capturedSignal = signal;
+        }),
+    );
+
+    const { unmount } = render(<ExternalSourceSection />);
+    fireEvent.click(screen.getByRole('button', { name: /Modo Nube/i }));
+    expect(screen.getByText('Conectando / despertando servidor en la nube...')).toBeInTheDocument();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
   });
 });
