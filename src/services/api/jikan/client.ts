@@ -19,15 +19,20 @@ import {
 
 export const JIKAN_BASE_URL = 'https://api.jikan.moe/v4';
 export const JIKAN_REQUEST_TIMEOUT_MS = 9_000;
+export const JIKAN_EPISODES_TIMEOUT_MS = 4_500;
 
 /** Type guard verifying that a MyAnimeList identifier is a positive integer. */
 export function isValidMalId(malId: number | null | undefined): malId is number {
   return typeof malId === 'number' && Number.isInteger(malId) && malId > 0;
 }
 
-async function jikanFetchJson(path: string, signal?: AbortSignal): Promise<unknown | null> {
+async function jikanFetchJson(
+  path: string,
+  signal?: AbortSignal,
+  timeoutMs: number = JIKAN_REQUEST_TIMEOUT_MS,
+): Promise<unknown | null> {
   return jikanRateLimiter.schedule(async () => {
-    const timeout = createTimeoutSignal(JIKAN_REQUEST_TIMEOUT_MS, signal);
+    const timeout = createTimeoutSignal(timeoutMs, signal);
 
     try {
       const response = await fetch(`${JIKAN_BASE_URL}${path}`, {
@@ -80,6 +85,7 @@ export async function fetchJikanEpisodes(
   malId: number | null,
   page = 1,
   signal?: AbortSignal,
+  timeoutMs: number = JIKAN_EPISODES_TIMEOUT_MS,
 ): Promise<JikanEpisodesPage> {
   const safePage = Number.isInteger(page) && page > 0 ? page : 1;
 
@@ -92,7 +98,7 @@ export async function fetchJikanEpisodes(
     };
   }
 
-  const raw = await jikanFetchJson(`/anime/${malId}/episodes?page=${safePage}`, signal);
+  const raw = await jikanFetchJson(`/anime/${malId}/episodes?page=${safePage}`, signal, timeoutMs);
   if (raw === null) {
     return {
       items: [],

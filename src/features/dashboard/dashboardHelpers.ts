@@ -2,6 +2,7 @@ import type { HeroSpotlightSlide } from '@/components/media/HeroSpotlight';
 import { formatAiringCountdown, isTimestampTodayLocal } from '@/lib/date';
 import {
   formatCountLabel,
+  formatGenre,
   formatMediaFormat,
   formatReleaseStatus,
   formatTrackStatus,
@@ -27,7 +28,7 @@ export function buildHeroSlides(
 
     const genresText =
       item.genres.length > 0
-        ? `Géneros: ${item.genres.slice(0, 4).join(' · ')}.`
+        ? `Géneros: ${item.genres.slice(0, 4).map(formatGenre).join(' · ')}.`
         : 'Explora sinopsis, enlaces oficiales y calendario de emisión en Dume.';
 
     return {

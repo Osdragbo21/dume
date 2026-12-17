@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MediaSummary, StreamingLink } from '@/types/media';
 import {
   ANILIST_BATCH_SIZE,
+  buildInstantAniListEpisodeList,
   getEpisodeDetail,
   getMediaBatchByIds,
   getMediaEpisodes,
   getMediaNews,
   getMergedStreamingLinks,
+  mergeJikanEpisodesWithAniListBase,
   searchMedia,
 } from './mediaService';
 
@@ -366,6 +368,144 @@ describe('mediaService', () => {
       });
 
       expect(links).toEqual(anilistLinks);
+    });
+  });
+
+  describe('buildInstantAniListEpisodeList & mergeJikanEpisodesWithAniListBase', () => {
+    it('construye al instante película o entrada de 1 episodio con duración, fecha parcial y banner', () => {
+      const movieList = buildInstantAniListEpisodeList({
+        key: 'ANIME:101',
+        anilistId: 101,
+        malId: 999,
+        category: 'ANIME',
+        countryOfOrigin: 'JP',
+        format: 'MOVIE',
+        releaseStatus: 'FINISHED',
+        titles: { romaji: 'Suzume no Tojimari', english: 'Suzume', native: null },
+        synopsis: null,
+        coverImage: {
+          large: 'https://cdn.example.com/cover.jpg',
+          extraLarge: 'https://cdn.example.com/cover-xl.jpg',
+          accentColor: null,
+        },
+        bannerImage: 'https://cdn.example.com/banner.jpg',
+        genres: ['Adventure'],
+        averageScore: 84,
+        season: 'FALL',
+        seasonYear: 2022,
+        totalEpisodes: 1,
+        totalChapters: null,
+        totalVolumes: null,
+        durationMinutes: 122,
+        startDate: '2022-11',
+        nextAiring: null,
+        streamingLinks: [],
+        streamingEpisodes: [],
+      });
+
+      expect(movieList.source).toBe('ANILIST_FALLBACK');
+      expect(movieList.items).toEqual([
+        expect.objectContaining({
+          number: 1,
+          title: 'Suzume no Tojimari',
+          airedAt: '2022-11',
+          durationSeconds: 7320,
+          thumbnail: 'https://cdn.example.com/banner.jpg',
+          hasDetailedSynopsis: false,
+        }),
+      ]);
+    });
+
+    it('enriquece episodios de Jikan conservando duración y miniatura base de AniList', () => {
+      const baseList = buildInstantAniListEpisodeList({
+        key: 'ANIME:202',
+        anilistId: 202,
+        malId: 500,
+        category: 'ANIME',
+        countryOfOrigin: 'JP',
+        format: 'TV',
+        releaseStatus: 'RELEASING',
+        titles: { romaji: 'Frieren', english: null, native: null },
+        synopsis: null,
+        coverImage: {
+          large: 'https://cdn.example.com/cover.jpg',
+          extraLarge: 'https://cdn.example.com/cover-xl.jpg',
+          accentColor: null,
+        },
+        bannerImage: null,
+        genres: ['Fantasy'],
+        averageScore: 91,
+        season: 'FALL',
+        seasonYear: 2023,
+        totalEpisodes: null,
+        totalChapters: null,
+        totalVolumes: null,
+        durationMinutes: 24,
+        startDate: '2023-09-29',
+        nextAiring: { episode: 3, airingAt: 1_700_000_000 },
+        streamingLinks: [],
+        streamingEpisodes: [
+          {
+            title: 'Episode 1 - The Journey',
+            thumbnail: 'https://cdn.example.com/ep1.jpg',
+            url: 'https://www.crunchyroll.com/watch/1',
+            site: 'Crunchyroll',
+          },
+        ],
+      });
+
+      expect(baseList.items).toHaveLength(2);
+      expect(baseList.items[0]?.durationSeconds).toBe(1440);
+      expect(baseList.items[1]?.title).toBe('Episodio 2');
+      expect(baseList.items[1]?.thumbnail).toBe('https://cdn.example.com/cover-xl.jpg');
+
+      const merged = mergeJikanEpisodesWithAniListBase(
+        {
+          items: [
+            {
+              number: 1,
+              title: 'El fin de la aventura',
+              airedAt: '2023-09-29T00:00:00+00:00',
+              isFiller: false,
+              isRecap: false,
+              thumbnail: null,
+              streamUrl: null,
+              hasDetailedSynopsis: true,
+            },
+            {
+              number: 25,
+              title: 'Defecto fatal',
+              airedAt: '2024-03-01T00:00:00+00:00',
+              isFiller: false,
+              isRecap: false,
+              thumbnail: null,
+              streamUrl: null,
+              hasDetailedSynopsis: true,
+            },
+          ],
+          currentPage: 1,
+          lastPage: 1,
+          hasNextPage: false,
+          source: 'JIKAN',
+        },
+        baseList,
+        {
+          mediaDurationSeconds: 1440,
+          fallbackThumbnail: 'https://cdn.example.com/banner-fallback.jpg',
+        },
+      );
+
+      expect(merged.items[0]).toMatchObject({
+        title: 'El fin de la aventura',
+        durationSeconds: 1440,
+        thumbnail: 'https://cdn.example.com/ep1.jpg',
+        streamUrl: 'https://www.crunchyroll.com/watch/1',
+      });
+      expect(merged.items[1]).toMatchObject({
+        title: 'Defecto fatal',
+        durationSeconds: 1440,
+        thumbnail: 'https://cdn.example.com/banner-fallback.jpg',
+      });
     });
   });
 });

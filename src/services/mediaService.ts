@@ -13,6 +13,7 @@ import {
   fetchExternalSearch,
 } from '@/services/api/externalSources/client';
 import {
+  JIKAN_EPISODES_TIMEOUT_MS,
   fetchJikanEpisodeDetail,
   fetchJikanEpisodes,
   fetchJikanNews,
@@ -209,6 +210,145 @@ export async function getMediaBatchByIds(
   return results;
 }
 
+export function isSingleEntryAnime(media: Pick<MediaItem, 'format' | 'totalEpisodes'>): boolean {
+  return media.format === 'MOVIE' || media.totalEpisodes === 1;
+}
+
+export function buildInstantAniListEpisodeList(media: MediaItem, page = 1): EpisodeListResult {
+  const safePage = Number.isInteger(page) && page > 0 ? page : 1;
+  if (safePage > 1) {
+    return {
+      items: [],
+      currentPage: safePage,
+      lastPage: 1,
+      hasNextPage: false,
+      source: 'ANILIST_FALLBACK',
+    };
+  }
+
+  const durationSeconds =
+    typeof media.durationMinutes === 'number' && media.durationMinutes > 0
+      ? media.durationMinutes * 60
+      : null;
+  const fallbackAiredAt = media.startDate ?? null;
+  const fallbackThumbnail =
+    media.bannerImage ?? media.coverImage.extraLarge ?? media.coverImage.large ?? null;
+  const mappedStreaming = mapAniListStreamingEpisodesToFallback(media.streamingEpisodes);
+
+  if (isSingleEntryAnime(media)) {
+    const firstStream = mappedStreaming[0];
+    const singleTitle =
+      firstStream?.title ||
+      (media.format === 'MOVIE'
+        ? media.titles.romaji || media.titles.english || 'Película'
+        : 'Episodio 1');
+
+    return {
+      items: [
+        {
+          number: 1,
+          title: singleTitle,
+          airedAt: firstStream?.airedAt ?? fallbackAiredAt,
+          durationSeconds,
+          isFiller: false,
+          isRecap: false,
+          thumbnail: firstStream?.thumbnail ?? fallbackThumbnail,
+          streamUrl: firstStream?.streamUrl ?? null,
+          hasDetailedSynopsis: false,
+        },
+      ],
+      currentPage: 1,
+      lastPage: 1,
+      hasNextPage: false,
+      source: 'ANILIST_FALLBACK',
+    };
+  }
+
+  const byNumber = new Map<number, EpisodeSummary>();
+  for (const ep of mappedStreaming) {
+    if (!byNumber.has(ep.number)) {
+      byNumber.set(ep.number, {
+        ...ep,
+        airedAt: ep.airedAt ?? (ep.number === 1 ? fallbackAiredAt : null),
+        durationSeconds,
+        thumbnail: ep.thumbnail ?? fallbackThumbnail,
+      });
+    }
+  }
+
+  const streamedMax = mappedStreaming.reduce((max, ep) => Math.max(max, ep.number), 0);
+  const nextAiringCount = media.nextAiring ? Math.max(0, media.nextAiring.episode - 1) : 0;
+  const totalCount = Math.max(media.totalEpisodes ?? 0, nextAiringCount, streamedMax);
+
+  for (let episodeNumber = 1; episodeNumber <= totalCount; episodeNumber += 1) {
+    if (!byNumber.has(episodeNumber)) {
+      byNumber.set(episodeNumber, {
+        number: episodeNumber,
+        title: `Episodio ${episodeNumber}`,
+        airedAt: episodeNumber === 1 ? fallbackAiredAt : null,
+        durationSeconds,
+        isFiller: false,
+        isRecap: false,
+        thumbnail: fallbackThumbnail,
+        streamUrl: null,
+        hasDetailedSynopsis: false,
+      });
+    }
+  }
+
+  const items = Array.from(byNumber.values()).sort((a, b) => a.number - b.number);
+  return {
+    items,
+    currentPage: 1,
+    lastPage: 1,
+    hasNextPage: false,
+    source: 'ANILIST_FALLBACK',
+    ...(media.malId === null ? { fallbackReason: 'NO_MAL_ID' as const } : {}),
+  };
+}
+
+export interface MergeEpisodesOptions {
+  mediaDurationSeconds?: number | null;
+  fallbackThumbnail?: string | null;
+}
+
+export function mergeJikanEpisodesWithAniListBase(
+  jikanResult: EpisodeListResult,
+  baseList: EpisodeListResult,
+  options: MergeEpisodesOptions = {},
+): EpisodeListResult {
+  if (jikanResult.items.length === 0) {
+    return baseList.items.length > 0
+      ? {
+          ...baseList,
+          fallbackReason: jikanResult.fallbackReason,
+        }
+      : jikanResult;
+  }
+
+  const baseByNumber = new Map<number, EpisodeSummary>();
+  for (const baseEp of baseList.items) {
+    baseByNumber.set(baseEp.number, baseEp);
+  }
+
+  const mergedItems = jikanResult.items.map((ep) => {
+    const base = baseByNumber.get(ep.number);
+    return {
+      ...ep,
+      airedAt: ep.airedAt ?? base?.airedAt ?? null,
+      durationSeconds:
+        ep.durationSeconds ?? base?.durationSeconds ?? options.mediaDurationSeconds ?? null,
+      thumbnail: ep.thumbnail ?? base?.thumbnail ?? options.fallbackThumbnail ?? null,
+      streamUrl: ep.streamUrl ?? base?.streamUrl ?? null,
+    };
+  });
+
+  return {
+    ...jikanResult,
+    items: mergedItems,
+  };
+}
+
 /**
  * Loads episodes on demand from Jikan when a valid `malId` exists,
  * degrading cleanly to AniList `streamingEpisodes` or numbered placeholders otherwise.
@@ -236,7 +376,7 @@ export async function getMediaEpisodes(
   }
 
   try {
-    const jikanPage = await fetchJikanEpisodes(malId, safePage, signal);
+    const jikanPage = await fetchJikanEpisodes(malId, safePage, signal, JIKAN_EPISODES_TIMEOUT_MS);
     if (jikanPage.items.length > 0) {
       const mergedItems = jikanPage.items.map((episode) => {
         const fallback = fallbackByNumber.get(episode.number);

@@ -9,8 +9,8 @@ export interface EpisodeCardProps {
   number: number;
   seriesTitle: string;
   title: string;
-  airedAt: string;
-  duration: string;
+  airedAt?: string | null;
+  duration?: string | null;
   synopsis: string;
   userProgress: number;
   hideEpisodeSpoilers: boolean;
@@ -86,10 +86,10 @@ export function EpisodeCard({
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-canvas/80 via-transparent to-transparent"
+          className="pointer-events-none absolute inset-0 bg-black/25 bg-gradient-to-t from-canvas/85 via-canvas/20 to-transparent"
         />
 
-        <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+        <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex flex-wrap items-center gap-1.5">
           {isWatched ? (
             <Badge variant="jade" className="backdrop-blur-md">
               <CheckCircle2 className="size-3" aria-hidden="true" />
@@ -100,18 +100,36 @@ export function EpisodeCard({
           {isRecap ? <Badge variant="accent">Recap</Badge> : null}
         </div>
 
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center"
-        >
-          <span className="flex size-10 items-center justify-center rounded-full border border-line-strong bg-overlay/80 text-ink backdrop-blur-md">
-            <Play className="size-4 fill-current translate-x-0.5" />
-          </span>
-        </div>
+        {onPlayEpisode ? (
+          <button
+            type="button"
+            aria-label={`Reproducir episodio ${number}`}
+            onClick={() => onPlayEpisode(number)}
+            className="group/play absolute inset-0 z-10 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          >
+            <span className="flex size-11 items-center justify-center rounded-full border border-line-strong bg-overlay/85 text-ink shadow-card backdrop-blur-md transition-all duration-150 group-hover/play:scale-105 group-hover/play:border-accent group-hover/play:bg-accent group-hover/play:text-on-accent group-focus-visible/play:scale-105 group-focus-visible/play:border-accent group-focus-visible/play:bg-accent group-focus-visible/play:text-on-accent">
+              <Play className="size-4 fill-current translate-x-0.5" aria-hidden="true" />
+            </span>
+          </button>
+        ) : streamUrl ? (
+          <a
+            href={streamUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Abrir episodio ${number} en enlace oficial`}
+            className="group/play absolute inset-0 z-10 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+          >
+            <span className="flex size-11 items-center justify-center rounded-full border border-line-strong bg-overlay/85 text-ink shadow-card backdrop-blur-md transition-all duration-150 group-hover/play:scale-105 group-hover/play:border-accent group-hover/play:bg-accent group-hover/play:text-on-accent group-focus-visible/play:scale-105 group-focus-visible/play:border-accent group-focus-visible/play:bg-accent group-focus-visible/play:text-on-accent">
+              <Play className="size-4 fill-current translate-x-0.5" aria-hidden="true" />
+            </span>
+          </a>
+        ) : null}
 
-        <span className="absolute right-2.5 bottom-2.5 rounded-md bg-overlay/85 px-2 py-0.5 text-[11px] font-semibold text-ink backdrop-blur-md">
-          {duration}
-        </span>
+        {duration ? (
+          <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-20 rounded-md bg-overlay/85 px-2 py-0.5 text-[11px] font-semibold text-ink backdrop-blur-md">
+            {duration}
+          </span>
+        ) : null}
       </div>
 
       <div className="flex flex-1 flex-col justify-between gap-3 p-4">
@@ -124,11 +142,18 @@ export function EpisodeCard({
           </h3>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-          <span className="inline-flex items-center gap-1">
-            <Calendar className="size-3.5" aria-hidden="true" />
-            {airedAt}
-          </span>
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-2 text-xs text-ink-muted',
+            airedAt ? 'justify-between' : 'justify-end',
+          )}
+        >
+          {airedAt ? (
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="size-3.5" aria-hidden="true" />
+              {airedAt}
+            </span>
+          ) : null}
 
           {isLazyMode ? (
             <button
@@ -221,10 +246,12 @@ export function EpisodeCard({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-accent">
                 {seriesTitle}
               </p>
-              <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
-                <Calendar className="size-3" aria-hidden="true" />
-                {airedAt}
-              </span>
+              {airedAt ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-ink-muted">
+                  <Calendar className="size-3" aria-hidden="true" />
+                  {airedAt}
+                </span>
+              ) : null}
             </div>
 
             <h4 className="line-clamp-2 text-sm font-bold leading-snug text-ink">
@@ -249,7 +276,9 @@ export function EpisodeCard({
             >
               {isWatched ? 'Episodio visto' : `Marcar E${number}`}
             </Button>
-            <span className="text-xs font-medium text-ink-muted">{duration}</span>
+            {duration ? (
+              <span className="text-xs font-medium text-ink-muted">{duration}</span>
+            ) : null}
           </div>
         </div>
       ) : null}

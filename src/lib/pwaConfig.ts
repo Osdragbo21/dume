@@ -72,6 +72,11 @@ export const dumeWorkboxRuntimeCaching = [
     method: 'GET' as const,
   },
   {
+    urlPattern: /^https:\/\/translate\.googleapis\.com\/.*/i,
+    handler: 'NetworkOnly' as const,
+    method: 'GET' as const,
+  },
+  {
     urlPattern:
       /^https:\/\/(?:firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com)(?:\/.*)?$/i,
     handler: 'NetworkOnly' as const,

@@ -2,6 +2,7 @@ export interface EpisodeSummary {
   number: number;
   title: string;
   airedAt: string | null;
+  durationSeconds?: number | null;
   isFiller: boolean;
   isRecap: boolean;
   thumbnail: string | null;

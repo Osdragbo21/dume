@@ -70,6 +70,8 @@ export interface MediaItem {
   totalEpisodes: number | null;
   totalChapters: number | null;
   totalVolumes: number | null;
+  durationMinutes?: number | null;
+  startDate?: string | null;
   nextAiring: NextAiringInfo | null;
   streamingLinks: StreamingLink[];
   streamingEpisodes?: MediaStreamingEpisode[];

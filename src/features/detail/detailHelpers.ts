@@ -1,5 +1,11 @@
 import type { CSSProperties } from 'react';
-import type { MediaCategory, MediaItem, MediaSeason, MediaSummary } from '@/types/media';
+import type {
+  MediaCategory,
+  MediaItem,
+  MediaReleaseStatus,
+  MediaSeason,
+  MediaSummary,
+} from '@/types/media';
 
 const SEASON_LABELS: Record<MediaSeason, string> = {
   WINTER: 'Invierno',
@@ -82,13 +88,51 @@ export function formatOriginLabel(countryOfOrigin: string | null, category: Medi
   return country;
 }
 
-export function formatEpisodeDate(isoDate: string | null): string {
+export function formatEpisodeDate(
+  isoDate: string | null,
+  releaseStatus?: MediaReleaseStatus | null,
+): string | null {
+  const unavailableLabel = releaseStatus === 'FINISHED' ? null : 'Fecha por confirmar';
   if (!isoDate) {
-    return 'Fecha por confirmar';
+    return unavailableLabel;
   }
-  const timestamp = Date.parse(isoDate);
+
+  const trimmed = isoDate.trim();
+  if (/^\d{4}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const yearMonthMatch = /^(\d{4})-(\d{2})$/.exec(trimmed);
+  if (yearMonthMatch) {
+    const year = Number.parseInt(yearMonthMatch[1]!, 10);
+    const month = Number.parseInt(yearMonthMatch[2]!, 10);
+    if (month >= 1 && month <= 12) {
+      return new Intl.DateTimeFormat('es-ES', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(year, month - 1, 15)));
+    }
+  }
+
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnlyMatch) {
+    const year = Number.parseInt(dateOnlyMatch[1]!, 10);
+    const month = Number.parseInt(dateOnlyMatch[2]!, 10);
+    const day = Number.parseInt(dateOnlyMatch[3]!, 10);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Intl.DateTimeFormat('es-ES', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+    }
+  }
+
+  const timestamp = Date.parse(trimmed);
   if (Number.isNaN(timestamp)) {
-    return 'Fecha por confirmar';
+    return unavailableLabel;
   }
   return new Intl.DateTimeFormat('es-ES', {
     day: '2-digit',
@@ -97,9 +141,9 @@ export function formatEpisodeDate(isoDate: string | null): string {
   }).format(new Date(timestamp));
 }
 
-export function formatEpisodeDuration(durationSeconds: number | null): string {
-  if (durationSeconds === null || durationSeconds <= 0) {
-    return 'Duración N/D';
+export function formatEpisodeDuration(durationSeconds: number | null | undefined): string | null {
+  if (durationSeconds == null || durationSeconds <= 0) {
+    return null;
   }
   const minutes = Math.round(durationSeconds / 60);
   return `${Math.max(1, minutes)} min`;

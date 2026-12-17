@@ -5,8 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
 import { RateLimitError } from '@/services/api/rateLimiter';
+import { clearTranslationCache } from '@/services/api/translate/cache';
 import * as mediaService from '@/services/mediaService';
 import type * as MediaServiceModule from '@/services/mediaService';
+import { resetExternalSourceStore, useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import {
   configureLibraryRepository,
   resetLibraryRepository,
@@ -166,6 +168,8 @@ describe('MediaDetailPage', () => {
   let repo: LocalLibraryRepository;
 
   beforeEach(() => {
+    clearTranslationCache();
+    resetExternalSourceStore();
     repo = new LocalLibraryRepository(async () => null);
     configureLibraryRepository(repo);
     useLibraryStore.setState({
@@ -185,6 +189,9 @@ describe('MediaDetailPage', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    resetExternalSourceStore();
+    clearTranslationCache();
     resetLibraryRepository();
   });
 
@@ -349,28 +356,11 @@ describe('MediaDetailPage', () => {
       category: 'DONGHUA',
       countryOfOrigin: 'CN',
       format: 'ONA',
+      totalEpisodes: 2,
       titles: { romaji: 'Shiguang Dailiren', english: 'Link Click', native: '时光代理人' },
     });
 
     getDetailMock.mockResolvedValue(donghua);
-    getEpisodesMock.mockResolvedValue({
-      items: [
-        {
-          number: 1,
-          title: 'Episodio 1',
-          airedAt: null,
-          isFiller: false,
-          isRecap: false,
-          thumbnail: null,
-          streamUrl: null,
-          hasDetailedSynopsis: false,
-        },
-      ],
-      currentPage: 1,
-      lastPage: 1,
-      hasNextPage: false,
-      source: 'ANILIST_FALLBACK',
-    });
 
     renderDetail('/detalle/donghua/126403');
 
@@ -389,12 +379,104 @@ describe('MediaDetailPage', () => {
         /no cuenta con ficha enlazada en MyAnimeList/i,
       );
     });
+    expect(getEpisodesMock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver sinopsis' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ver sinopsis' })[0]!);
     expect(
       screen.getByText('Sinopsis detallada no disponible para este episodio.'),
     ).toBeInTheDocument();
     expect(getEpisodeDetailMock).not.toHaveBeenCalled();
+  });
+
+  it('muestra películas al instante con duración/fecha parcial de AniList sin consultar /episodes en Jikan', async () => {
+    const movie = makeAnimeItem({
+      key: 'ANIME:130001',
+      anilistId: 130001,
+      malId: 48895,
+      format: 'MOVIE',
+      totalEpisodes: 1,
+      durationMinutes: 120,
+      startDate: '2024-03',
+      titles: { romaji: 'Look Back', english: 'Look Back', native: null },
+    });
+    getDetailMock.mockResolvedValue(movie);
+    getMergedLinksMock.mockResolvedValue(movie.streamingLinks);
+
+    renderDetail('/detalle/anime/130001');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Look Back', level: 1 })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    expect(screen.getByText('E1 — Look Back')).toBeInTheDocument();
+    expect(screen.getByText('120 min')).toBeInTheDocument();
+    expect(screen.getByText(/mar.*2024/i)).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(getEpisodesMock).not.toHaveBeenCalled();
+  });
+
+  it('omite Duración N/D y Fecha por confirmar en series FINISHED, usa banner de respaldo y abre reproductor desde el Play de miniatura', async () => {
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'http://localhost:4000');
+    useExternalSourceStore.getState().setMode('local');
+
+    const finishedAnime = makeAnimeItem({
+      key: 'ANIME:140002',
+      anilistId: 140002,
+      malId: 40002,
+      releaseStatus: 'FINISHED',
+      totalEpisodes: 2,
+      durationMinutes: null,
+      startDate: null,
+      bannerImage: 'https://cdn.example.com/series-banner.jpg',
+      titles: { romaji: 'Bocchi the Rock!', english: 'Bocchi the Rock!', native: null },
+    });
+    getDetailMock.mockResolvedValue(finishedAnime);
+    getMergedLinksMock.mockResolvedValue(finishedAnime.streamingLinks);
+    getEpisodesMock.mockResolvedValue({
+      items: [
+        {
+          number: 1,
+          title: 'Lonely Rolling Bocchi',
+          airedAt: null,
+          isFiller: false,
+          isRecap: false,
+          thumbnail: null,
+          streamUrl: null,
+          hasDetailedSynopsis: false,
+        },
+      ],
+      currentPage: 1,
+      lastPage: 1,
+      hasNextPage: false,
+      source: 'JIKAN',
+    });
+
+    renderDetail('/detalle/anime/140002');
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Bocchi the Rock!', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('E1 — Lonely Rolling Bocchi')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Duración N/D')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fecha por confirmar')).not.toBeInTheDocument();
+
+    const thumbImg = screen.getByAltText('E1 — Lonely Rolling Bocchi');
+    expect(thumbImg).toHaveAttribute('src', 'https://cdn.example.com/series-banner.jpg');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir episodio 1' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   it('adapta la ficha para MANGA sin pestaña Episodios, con volúmenes y Dónde leer', async () => {

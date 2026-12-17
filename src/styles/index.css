@@ -56,12 +56,13 @@
   /* Scrims para Hero y tarjetas divididas */
   --hero-scrim-x: linear-gradient(
     90deg,
-    #f1f8fa 0%,
-    rgba(241, 248, 250, 0.94) 40%,
-    rgba(241, 248, 250, 0.42) 74%,
+    rgba(241, 248, 250, 0.97) 0%,
+    rgba(241, 248, 250, 0.9) 28%,
+    rgba(241, 248, 250, 0.48) 48%,
+    rgba(241, 248, 250, 0.06) 68%,
     transparent 100%
   );
-  --hero-scrim-y: linear-gradient(0deg, #f1f8fa 0%, rgba(241, 248, 250, 0.7) 34%, transparent 100%);
+  --hero-scrim-y: linear-gradient(0deg, #f1f8fa 0%, rgba(241, 248, 250, 0.68) 22%, transparent 52%);
   --aura-glow: radial-gradient(
     60% 50% at 75% 20%,
     rgba(56, 189, 248, 0.18),
@@ -124,11 +125,12 @@
   --hero-scrim-x: linear-gradient(
     90deg,
     #071117 0%,
-    rgba(7, 17, 23, 0.92) 38%,
-    rgba(7, 17, 23, 0.36) 72%,
+    rgba(7, 17, 23, 0.78) 30%,
+    rgba(7, 17, 23, 0.28) 54%,
+    rgba(7, 17, 23, 0.06) 76%,
     transparent 100%
   );
-  --hero-scrim-y: linear-gradient(0deg, #071117 0%, rgba(7, 17, 23, 0.74) 34%, transparent 100%);
+  --hero-scrim-y: linear-gradient(0deg, #071117 0%, rgba(7, 17, 23, 0.6) 24%, transparent 54%);
   --aura-glow: radial-gradient(
     60% 50% at 75% 20%,
     rgba(56, 189, 248, 0.16),

@@ -148,7 +148,7 @@ export const queryClient = new QueryClient({
 export const queryPersistOptions: PersistQueryClientProviderProps['persistOptions'] = {
   persister: createIdbPersister(),
   maxAge: QUERY_CACHE_MAX_AGE,
-  buster: 'dume-v1',
+  buster: 'dume-v2',
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
       query.state.status === 'success' && query.queryKey[0] !== externalSourceQueryKeys.root[0],

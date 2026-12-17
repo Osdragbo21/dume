@@ -95,4 +95,79 @@ describe('Streaming/Catalog components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Marcar E3' }));
     expect(onMarkWatched).toHaveBeenCalledWith(3);
   });
+
+  it('hace clicable el botón central de Play cuando hay onPlayEpisode, usa streamUrl si existe, o lo oculta', () => {
+    const onPlayEpisode = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <EpisodeCard
+          number={4}
+          seriesTitle="Sousou no Frieren"
+          title="La tierra donde descansan las almas"
+          airedAt={null}
+          duration={null}
+          synopsis=""
+          userProgress={0}
+          hideEpisodeSpoilers={false}
+          imageUrl="https://cdn.example.com/banner.jpg"
+          onToggleExpand={vi.fn()}
+          onPlayEpisode={onPlayEpisode}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText('Duración N/D')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fecha por confirmar')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir episodio 4' }));
+    expect(onPlayEpisode).toHaveBeenCalledWith(4);
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <EpisodeCard
+          number={4}
+          seriesTitle="Sousou no Frieren"
+          title="La tierra donde descansan las almas"
+          airedAt={null}
+          duration={null}
+          synopsis=""
+          userProgress={0}
+          hideEpisodeSpoilers={false}
+          imageUrl="https://cdn.example.com/banner.jpg"
+          streamUrl="https://www.crunchyroll.com/watch/ep4"
+          onToggleExpand={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Reproducir episodio 4' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Abrir episodio 4 en enlace oficial' }),
+    ).toHaveAttribute('href', 'https://www.crunchyroll.com/watch/ep4');
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <EpisodeCard
+          number={4}
+          seriesTitle="Sousou no Frieren"
+          title="La tierra donde descansan las almas"
+          airedAt={null}
+          duration={null}
+          synopsis=""
+          userProgress={0}
+          hideEpisodeSpoilers={false}
+          onToggleExpand={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Reproducir episodio 4' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Abrir episodio 4 en enlace oficial' }),
+    ).not.toBeInTheDocument();
+  });
 });

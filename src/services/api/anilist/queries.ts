@@ -35,6 +35,12 @@ export const MEDIA_DETAIL_FRAGMENT = /* GraphQL */ `
     season
     seasonYear
     volumes
+    duration
+    startDate {
+      year
+      month
+      day
+    }
     externalLinks {
       site
       url

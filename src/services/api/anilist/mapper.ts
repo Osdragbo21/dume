@@ -130,12 +130,20 @@ const AniListRecommendationNodeSchema = z.object({
   mediaRecommendation: AniListMediaSummarySchema.nullish(),
 });
 
+const AniListFuzzyDateSchema = z.object({
+  year: z.number().int().nullish(),
+  month: z.number().int().nullish(),
+  day: z.number().int().nullish(),
+});
+
 export const AniListMediaDetailSchema = AniListMediaSummarySchema.extend({
   description: z.string().nullish(),
   bannerImage: z.string().nullish(),
   season: z.string().nullish(),
   seasonYear: z.number().int().nullish(),
   volumes: z.number().int().nullish(),
+  duration: z.number().int().nullish(),
+  startDate: AniListFuzzyDateSchema.nullish(),
   externalLinks: z.array(AniListExternalLinkSchema.nullable()).nullish(),
   streamingEpisodes: z.array(AniListStreamingEpisodeSchema.nullable()).nullish(),
   relations: z
@@ -260,6 +268,29 @@ function mapSeason(rawSeason: string | null | undefined): MediaSeason | null {
     return normalized;
   }
   return null;
+}
+
+export function formatAniListFuzzyDate(
+  rawDate: z.infer<typeof AniListFuzzyDateSchema> | null | undefined,
+): string | null {
+  const year = rawDate?.year ?? null;
+  if (!year || !Number.isInteger(year) || year <= 0) {
+    return null;
+  }
+
+  const month = rawDate?.month ?? null;
+  if (!month || !Number.isInteger(month) || month < 1 || month > 12) {
+    return String(year);
+  }
+
+  const paddedMonth = String(month).padStart(2, '0');
+  const day = rawDate?.day ?? null;
+  if (!day || !Number.isInteger(day) || day < 1 || day > 31) {
+    return `${year}-${paddedMonth}`;
+  }
+
+  const paddedDay = String(day).padStart(2, '0');
+  return `${year}-${paddedMonth}-${paddedDay}`;
 }
 
 function isSafeHttpUrl(url: string): boolean {
@@ -487,6 +518,8 @@ export function mapAniListMediaItem(raw: unknown): MediaItem {
     season: mapSeason(parsed.season),
     seasonYear: parsed.seasonYear ?? null,
     totalVolumes: parsed.volumes ?? null,
+    durationMinutes: parsed.duration ?? null,
+    startDate: formatAniListFuzzyDate(parsed.startDate),
     streamingLinks: mapExternalLinks(parsed.externalLinks),
     streamingEpisodes: mapStreamingEpisodes(parsed.streamingEpisodes),
     relations,

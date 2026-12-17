@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import {
   STALE_TIMES,
   getEpisodesStaleTime,
@@ -6,11 +7,14 @@ import {
   mediaQueryKeys,
 } from '@/lib/queryClient';
 import {
+  buildInstantAniListEpisodeList,
   getEpisodeDetail,
   getMediaDetail,
   getMediaEpisodes,
   getMediaNews,
   getMergedStreamingLinks,
+  isSingleEntryAnime,
+  mergeJikanEpisodesWithAniListBase,
 } from '@/services/mediaService';
 import type { EpisodeDetail, EpisodeListResult, EpisodeSummary } from '@/types/episode';
 import type { MediaItem, MediaReleaseStatus, StreamingLink } from '@/types/media';
@@ -67,11 +71,21 @@ export interface UseMediaEpisodesOptions {
 }
 
 export function useMediaEpisodes({ media, page, enabled }: UseMediaEpisodesOptions) {
-  const canLoadEpisodes = Boolean(enabled && media && media.category !== 'MANGA');
+  const isSingleEntry = Boolean(media && isSingleEntryAnime(media));
+  const instantBase = useMemo(
+    () =>
+      media && media.category !== 'MANGA' ? buildInstantAniListEpisodeList(media, page) : null,
+    [media, page],
+  );
 
-  return useQuery<EpisodeListResult>({
+  const shouldQueryJikan = Boolean(
+    enabled && media && media.category !== 'MANGA' && !isSingleEntry && media.malId !== null,
+  );
+
+  const query = useQuery<EpisodeListResult>({
     queryKey: mediaQueryKeys.episodes(media?.malId ?? media?.key ?? 'none', page),
-    enabled: canLoadEpisodes,
+    enabled: shouldQueryJikan,
+    retry: false,
     staleTime: getEpisodesStaleTime(media?.releaseStatus),
     queryFn: ({ signal }) => {
       if (!media) {
@@ -94,6 +108,48 @@ export function useMediaEpisodes({ media, page, enabled }: UseMediaEpisodesOptio
       );
     },
   });
+
+  const resolvedData = useMemo<EpisodeListResult | undefined>(() => {
+    if (!media || media.category === 'MANGA') {
+      return undefined;
+    }
+
+    if (!shouldQueryJikan) {
+      return instantBase ?? undefined;
+    }
+
+    if (query.data) {
+      const mediaDurationSeconds =
+        typeof media.durationMinutes === 'number' && media.durationMinutes > 0
+          ? media.durationMinutes * 60
+          : null;
+      const fallbackThumbnail =
+        media.bannerImage ?? media.coverImage.extraLarge ?? media.coverImage.large ?? null;
+
+      return instantBase
+        ? mergeJikanEpisodesWithAniListBase(query.data, instantBase, {
+            mediaDurationSeconds,
+            fallbackThumbnail,
+          })
+        : query.data;
+    }
+
+    if (instantBase && instantBase.items.length > 0) {
+      return instantBase;
+    }
+
+    return undefined;
+  }, [media, shouldQueryJikan, query.data, instantBase]);
+
+  return {
+    data: resolvedData,
+    isLoading: shouldQueryJikan ? !resolvedData && query.isLoading : false,
+    isFetching: shouldQueryJikan && query.isFetching,
+    isEnriching: shouldQueryJikan && query.isFetching,
+    isError: shouldQueryJikan && !resolvedData && query.isError,
+    error: query.error,
+    refetch: query.refetch,
+  };
 }
 
 export interface UseEpisodeDetailOptions {

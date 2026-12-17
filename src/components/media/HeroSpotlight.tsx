@@ -89,12 +89,12 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
             alt=""
             decoding="async"
             fetchPriority="high"
-            className="h-full w-full scale-105 object-cover object-top opacity-45"
+            className="h-full w-full scale-[1.02] object-cover object-[center_20%] opacity-90 dark:opacity-85"
           />
         ) : null}
       </m.div>
 
-      {/* Brillo ambiental cristalino y scrims de contraste */}
+      {/* Brillo ambiental cristalino y scrims direccionales de contraste */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -109,6 +109,10 @@ export function HeroSpotlight({ slides, className }: HeroSpotlightProps) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{ backgroundImage: 'var(--hero-scrim-y)' }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-canvas via-canvas/85 to-transparent md:hidden"
       />
 
       {/* Flechas laterales de navegación en desktop */}

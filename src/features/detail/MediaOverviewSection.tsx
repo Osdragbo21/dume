@@ -36,6 +36,7 @@ export function MediaOverviewSection({
     retryTranslation,
   } = useTranslatedText({
     text: media.synopsis,
+    cacheKey: media.key,
     autoTranslate: autoTranslateSynopsis,
   });
 

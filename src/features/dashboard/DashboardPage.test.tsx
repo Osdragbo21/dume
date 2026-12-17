@@ -164,6 +164,7 @@ describe('DashboardPage', () => {
       ).toBeInTheDocument();
     });
 
+    expect(screen.getByText('Géneros: Acción · Aventura.')).toBeInTheDocument();
     expect(screen.getByText('Aún no tienes series activas')).toBeInTheDocument();
     expect(
       screen.getByText('Sin estrenos programados para hoy en tu biblioteca'),

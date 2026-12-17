@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useEpisodeDetail, useMediaEpisodes } from '@/hooks/useMediaDetail';
 import { RateLimitError } from '@/services/api/rateLimiter';
+import { isSingleEntryAnime } from '@/services/mediaService';
 import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import type { EpisodeSummary } from '@/types/episode';
 import type { LibraryEntry } from '@/types/library';
@@ -50,20 +51,28 @@ function DetailEpisodeItem({
   });
 
   const detail = detailQuery.data;
+  const fallbackDurationSeconds =
+    typeof media.durationMinutes === 'number' && media.durationMinutes > 0
+      ? media.durationMinutes * 60
+      : null;
+  const fallbackImageUrl =
+    media.bannerImage ?? media.coverImage.extraLarge ?? media.coverImage.large ?? null;
 
   return (
     <EpisodeCard
       number={episode.number}
       seriesTitle={seriesTitle}
       title={episode.title}
-      airedAt={formatEpisodeDate(detail?.airedAt ?? episode.airedAt)}
-      duration={formatEpisodeDuration(detail?.durationSeconds ?? null)}
+      airedAt={formatEpisodeDate(detail?.airedAt ?? episode.airedAt, media.releaseStatus)}
+      duration={formatEpisodeDuration(
+        detail?.durationSeconds ?? episode.durationSeconds ?? fallbackDurationSeconds,
+      )}
       synopsis={detail?.synopsis ?? ''}
       userProgress={userProgress}
       hideEpisodeSpoilers={hideEpisodeSpoilers}
       isFiller={episode.isFiller}
       isRecap={episode.isRecap}
-      imageUrl={detail?.thumbnail ?? episode.thumbnail}
+      imageUrl={detail?.thumbnail ?? episode.thumbnail ?? fallbackImageUrl}
       streamUrl={detail?.streamUrl ?? episode.streamUrl}
       isExpanded={isExpanded}
       isLoadingSynopsis={detailQuery.isLoading}
@@ -84,6 +93,7 @@ export function MediaEpisodesTab({
 }: MediaEpisodesTabProps) {
   const [page, setPage] = useState(1);
   const [playingEpisodeNumber, setPlayingEpisodeNumber] = useState<number | null>(null);
+  const [manualRetryFailed, setManualRetryFailed] = useState(false);
   const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
   const canPlayExternal = Boolean(externalBaseUrl) && media.category !== 'MANGA';
 
@@ -143,9 +153,20 @@ export function MediaEpisodesTab({
 
   const data = episodesQuery.data;
   const episodes = data?.items ?? [];
-  const isFallback = media.malId === null || data?.source === 'ANILIST_FALLBACK';
-  const isNoMalId = data?.fallbackReason === 'NO_MAL_ID' || media.malId === null;
-  const isJikanUnavailable = isFallback && !isNoMalId;
+  const isSingleEntry = isSingleEntryAnime(media);
+  const isFallback =
+    !isSingleEntry && (media.malId === null || data?.source === 'ANILIST_FALLBACK');
+  const isNoMalId = isFallback && (data?.fallbackReason === 'NO_MAL_ID' || media.malId === null);
+  const isJikanUnavailable =
+    isFallback && !isNoMalId && data?.fallbackReason === 'JIKAN_UNAVAILABLE';
+
+  const handleManualRetry = async () => {
+    setManualRetryFailed(false);
+    const result = await episodesQuery.refetch();
+    if (result.data?.fallbackReason === 'JIKAN_UNAVAILABLE' || result.isError) {
+      setManualRetryFailed(true);
+    }
+  };
 
   if (episodes.length === 0) {
     return (
@@ -159,35 +180,6 @@ export function MediaEpisodesTab({
 
   return (
     <div className="space-y-5">
-      {isFallback ? (
-        <div
-          role="note"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/30 bg-accent-soft/45 px-4 py-3 text-xs text-ink-secondary"
-        >
-          <div className="flex items-start gap-2.5">
-            <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-            <p>
-              {isJikanUnavailable
-                ? 'MyAnimeList/Jikan no respondió a tiempo. Mostramos la lista base de episodios desde AniList.'
-                : 'Este título no cuenta con ficha enlazada en MyAnimeList. Mostramos la lista base de episodios desde AniList sin sinopsis externas detalladas.'}
-            </p>
-          </div>
-
-          {isJikanUnavailable ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<RefreshCw className="size-3.5" aria-hidden="true" />}
-              onClick={() => {
-                void episodesQuery.refetch();
-              }}
-            >
-              Reintentar
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {episodes.map((episode) => (
           <DetailEpisodeItem
@@ -202,6 +194,41 @@ export function MediaEpisodesTab({
           />
         ))}
       </div>
+
+      {isNoMalId ? (
+        <div
+          role="note"
+          className="flex items-center gap-2 rounded-xl border border-line bg-elevated/50 px-3.5 py-2 text-xs text-ink-muted"
+        >
+          <Info className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <p>
+            Este título no cuenta con ficha enlazada en MyAnimeList; mostramos los episodios desde
+            AniList.
+          </p>
+        </div>
+      ) : isJikanUnavailable ? (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-elevated/50 px-3.5 py-2 text-xs text-ink-muted"
+        >
+          <p>
+            {manualRetryFailed
+              ? 'MyAnimeList/Jikan sigue sin responder. Mostramos la lista base desde AniList.'
+              : 'MyAnimeList/Jikan no respondió a tiempo; mostramos la lista base de AniList.'}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            isLoading={episodesQuery.isFetching}
+            leftIcon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+            onClick={() => {
+              void handleManualRetry();
+            }}
+          >
+            Reintentar
+          </Button>
+        </div>
+      ) : null}
 
       {data && (data.hasNextPage || data.currentPage > 1) ? (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">

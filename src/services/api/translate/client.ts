@@ -5,13 +5,22 @@ import {
   RateLimitError,
   createAbortError,
   createTimeoutSignal,
+  isAbortError,
 } from '@/services/api/rateLimiter';
 
+export const GOOGLE_TRANSLATE_GTX_URL = 'https://translate.googleapis.com/translate_a/single';
 export const MYMEMORY_API_URL = 'https://api.mymemory.translated.net/get';
 export const TRANSLATE_TIMEOUT_MS = 8_000;
+export const MAX_GTX_CHUNK_BYTES = 1_500;
 export const MAX_TRANSLATE_CHUNK_BYTES = 450;
 
 const utf8Encoder = new TextEncoder();
+
+const googleGtxSegmentSchema = z.tuple([z.string()]).rest(z.unknown());
+
+const googleGtxResponseSchema = z
+  .tuple([z.array(z.union([googleGtxSegmentSchema, z.null()])).min(1)])
+  .rest(z.unknown());
 
 const myMemoryResponseSchema = z.object({
   responseData: z.object({
@@ -133,7 +142,76 @@ export function splitTextIntoTranslationChunks(
   });
 }
 
-async function translateSingleChunk(chunk: string, signal?: AbortSignal): Promise<string> {
+async function translateGoogleGtxChunk(chunk: string, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) {
+    throw createAbortError(signal);
+  }
+
+  const params = new URLSearchParams({
+    client: 'gtx',
+    sl: 'en',
+    tl: 'es',
+    dt: 't',
+    q: chunk,
+  });
+  const url = `${GOOGLE_TRANSLATE_GTX_URL}?${params.toString()}`;
+  const timeout = createTimeoutSignal(TRANSLATE_TIMEOUT_MS, signal);
+
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: timeout.signal,
+    });
+
+    if (response.status === 429) {
+      throw new RateLimitError('TRANSLATE', 'Límite temporal en Google Translate GTX.');
+    }
+
+    if (!response.ok) {
+      throw new ApiError(`Error en Google Translate GTX (${response.status}).`, {
+        provider: 'TRANSLATE',
+        status: response.status,
+        retryable: response.status >= 500,
+      });
+    }
+
+    const rawJson = (await response.json()) as unknown;
+    const parsed = googleGtxResponseSchema.parse(rawJson);
+    const joined = parsed[0]
+      .filter((segment): segment is [string, ...unknown[]] => segment !== null)
+      .map((segment) => segment[0])
+      .join('')
+      .trim();
+
+    if (!joined) {
+      throw new ApiError('Respuesta vacía de Google Translate GTX.', {
+        provider: 'TRANSLATE',
+        status: 502,
+        retryable: true,
+      });
+    }
+
+    const sanitized = sanitizeHtmlToExcerpt(joined);
+    return sanitized || joined;
+  } catch (error) {
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
+    if (timeout.didTimeout()) {
+      throw new ApiError('Google Translate GTX tardó demasiado en responder.', {
+        provider: 'TRANSLATE',
+        status: 504,
+        retryable: true,
+        cause: error,
+      });
+    }
+    throw error;
+  } finally {
+    timeout.cleanup();
+  }
+}
+
+async function translateMyMemoryChunk(chunk: string, signal?: AbortSignal): Promise<string> {
   if (signal?.aborted) {
     throw createAbortError(signal);
   }
@@ -212,17 +290,13 @@ async function translateSingleChunk(chunk: string, signal?: AbortSignal): Promis
   }
 }
 
-/**
- * Translates English synopses to Spanish using CORS-safe MyMemory API with UTF-8 chunking,
- * 8s defensive timeout, Zod validation, and quota warning detection.
- */
-export async function translateTextEnToEs(text: string, signal?: AbortSignal): Promise<string> {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return '';
-  }
-
-  const paragraphChunks = splitTextIntoTranslationChunks(trimmed, MAX_TRANSLATE_CHUNK_BYTES);
+async function runChunkedParagraphTranslator(
+  text: string,
+  maxBytes: number,
+  translateChunk: (chunk: string, signal?: AbortSignal) => Promise<string>,
+  signal?: AbortSignal,
+): Promise<string> {
+  const paragraphChunks = splitTextIntoTranslationChunks(text, maxBytes);
   const translatedParagraphs: string[] = [];
 
   for (const chunks of paragraphChunks) {
@@ -231,11 +305,43 @@ export async function translateTextEnToEs(text: string, signal?: AbortSignal): P
       if (signal?.aborted) {
         throw createAbortError(signal);
       }
-      const translated = await translateSingleChunk(chunk, signal);
+      const translated = await translateChunk(chunk, signal);
       translatedChunks.push(translated);
     }
     translatedParagraphs.push(translatedChunks.join(' ').trim());
   }
 
   return translatedParagraphs.filter(Boolean).join('\n\n');
+}
+
+/**
+ * Translates English synopses to Spanish using a resilient fallback chain:
+ * 1) Google Translate GTX (`client=gtx`) with paragraph-preserving chunking.
+ * 2) MyMemory API as fallback if the primary endpoint fails.
+ */
+export async function translateTextEnToEs(text: string, signal?: AbortSignal): Promise<string> {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  try {
+    return await runChunkedParagraphTranslator(
+      trimmed,
+      MAX_GTX_CHUNK_BYTES,
+      translateGoogleGtxChunk,
+      signal,
+    );
+  } catch (error) {
+    if (isAbortError(error) || signal?.aborted) {
+      throw error;
+    }
+
+    return runChunkedParagraphTranslator(
+      trimmed,
+      MAX_TRANSLATE_CHUNK_BYTES,
+      translateMyMemoryChunk,
+      signal,
+    );
+  }
 }
