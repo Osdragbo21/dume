@@ -60,3 +60,8 @@ export interface ExternalMatchResult {
   item: ExternalSearchItem;
   score: number;
 }
+
+export interface ExternalMediaPlaybackPref {
+  provider?: string;
+  language?: ExternalSourceLanguage;
+}

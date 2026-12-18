@@ -30,6 +30,7 @@ import {
   describeExternalPlayerError,
   resolveCloudFallbackProvider,
   resolveEffectiveLanguageAndSources,
+  resolveInitialPlayerProvider,
   shouldOfferCloudFallback,
 } from './externalPlayerHelpers';
 
@@ -61,15 +62,26 @@ function EpisodePlayerDialog({
   const preferredProvider = useExternalSourceStore((state) => state.preferredProvider);
   const availableProviders = useExternalSourceStore((state) => state.availableProviders);
   const slugOverrides = useExternalSourceStore((state) => state.slugOverrides);
+  const savedMediaPref = useExternalSourceStore((state) => state.mediaPlaybackPrefs[media.key]);
   const setMode = useExternalSourceStore((state) => state.setMode);
   const setSlugOverride = useExternalSourceStore((state) => state.setSlugOverride);
   const clearSlugOverride = useExternalSourceStore((state) => state.clearSlugOverride);
+  const setMediaPlaybackPref = useExternalSourceStore((state) => state.setMediaPlaybackPref);
 
   const [activeEpisode, setActiveEpisode] = useState(initialEpisode);
-  const [activeProvider, setActiveProvider] = useState(preferredProvider);
+  const [activeProvider, setActiveProvider] = useState(() =>
+    resolveInitialPlayerProvider({
+      savedProvider: savedMediaPref?.provider,
+      preferredProvider,
+      availableProviders,
+      mode,
+    }),
+  );
   const [customQuery, setCustomQuery] = useState<string | null>(null);
   const [isMatchPickerOpen, setIsMatchPickerOpen] = useState(false);
-  const [preferredLanguage, setPreferredLanguage] = useState<ExternalSourceLanguage>('SUB');
+  const [preferredLanguage, setPreferredLanguage] = useState<ExternalSourceLanguage>(
+    () => savedMediaPref?.language ?? 'SUB',
+  );
   const [serverSelection, setServerSelection] = useState<{
     scope: string;
     key: string;
@@ -171,11 +183,23 @@ function EpisodePlayerDialog({
     (entry?.progress ?? 0) >= activeEpisode ||
     Boolean(entry?.watchedEpisodes.includes(activeEpisode));
 
-  const handleSelectProvider = useCallback((providerId: string) => {
-    setActiveProvider(providerId);
-    setServerSelection(null);
-    setCustomQuery(null);
-  }, []);
+  const handleSelectProvider = useCallback(
+    (providerId: string) => {
+      setActiveProvider(providerId);
+      setServerSelection(null);
+      setCustomQuery(null);
+      setMediaPlaybackPref(media.key, { provider: providerId });
+    },
+    [media.key, setMediaPlaybackPref],
+  );
+
+  const handleSelectLanguage = useCallback(
+    (language: ExternalSourceLanguage) => {
+      setPreferredLanguage(language);
+      setMediaPlaybackPref(media.key, { language });
+    },
+    [media.key, setMediaPlaybackPref],
+  );
 
   const handleRetry = useCallback(() => {
     if (searchQuery.isError) {
@@ -337,7 +361,7 @@ function EpisodePlayerDialog({
         onSelectProvider={handleSelectProvider}
         availableLanguages={availableLanguages}
         effectiveLanguage={effectiveLanguage}
-        onSelectLanguage={setPreferredLanguage}
+        onSelectLanguage={handleSelectLanguage}
         filteredSources={filteredSources}
         activeSourceKey={activeSourceKey}
         onSelectSourceKey={(key) => setServerSelection({ scope: selectionScope, key })}

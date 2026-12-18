@@ -2,6 +2,7 @@ import { ApiError } from '@/services/api/rateLimiter';
 import type { EpisodeSummary } from '@/types/episode';
 import type {
   ExternalEpisodeItem,
+  ExternalProviderInfo,
   ExternalSourceLanguage,
   ExternalSourceMode,
   ExternalVideoSource,
@@ -84,12 +85,56 @@ export function computeEpisodeNeighbors(
   return { prevEpisode, nextEpisode };
 }
 
+export function isCloudRestrictedProvider(providerId: string): boolean {
+  const normalized = providerId.trim().toLowerCase();
+  return normalized === 'latanime' || normalized === 'jkanime';
+}
+
 export function resolveCloudFallbackProvider(currentProvider: string): string {
-  const normalized = currentProvider.trim().toLowerCase();
-  if (normalized === 'latanime' || normalized === 'jkanime') {
+  if (isCloudRestrictedProvider(currentProvider)) {
     return 'tioanime';
   }
   return currentProvider;
+}
+
+export function resolveInitialPlayerProvider({
+  savedProvider,
+  preferredProvider,
+  availableProviders,
+  mode,
+}: {
+  savedProvider?: string;
+  preferredProvider: string;
+  availableProviders: readonly ExternalProviderInfo[];
+  mode: ExternalSourceMode;
+}): string {
+  const isAvailable = (providerId?: string): providerId is string => {
+    if (!providerId) {
+      return false;
+    }
+    const exists = availableProviders.some((p) => p.id === providerId);
+    if (!exists) {
+      return false;
+    }
+    return !(mode === 'cloud' && isCloudRestrictedProvider(providerId));
+  };
+
+  if (isAvailable(savedProvider)) {
+    return savedProvider;
+  }
+  if (isAvailable(preferredProvider)) {
+    return preferredProvider;
+  }
+  if (mode === 'cloud') {
+    if (availableProviders.some((p) => p.id === 'tioanime')) {
+      return 'tioanime';
+    }
+    const cloudSafe = availableProviders.find((p) => !isCloudRestrictedProvider(p.id));
+    if (cloudSafe) {
+      return cloudSafe.id;
+    }
+  }
+  return availableProviders[0]?.id ?? preferredProvider;
 }
 
 export function shouldOfferCloudFallback(

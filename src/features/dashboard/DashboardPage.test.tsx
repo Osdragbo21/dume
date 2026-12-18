@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
 import * as mediaService from '@/services/mediaService';
 import type * as MediaServiceModule from '@/services/mediaService';
+import { resetExternalSourceStore, useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import {
   configureLibraryRepository,
   resetLibraryRepository,
@@ -21,6 +22,9 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
   return {
     ...actual,
     getTrendingMedia: vi.fn(),
+    searchExternalSource: vi.fn(),
+    getExternalEpisodes: vi.fn(),
+    getExternalEpisodeSources: vi.fn(),
   };
 });
 
@@ -128,6 +132,7 @@ describe('DashboardPage', () => {
   let repo: LocalLibraryRepository;
 
   beforeEach(() => {
+    resetExternalSourceStore();
     repo = new LocalLibraryRepository(async () => null);
     configureLibraryRepository(repo);
     useLibraryStore.setState({
@@ -146,6 +151,8 @@ describe('DashboardPage', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    resetExternalSourceStore();
     resetLibraryRepository();
   });
 
@@ -158,11 +165,14 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
-      ).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+        ).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
 
     expect(screen.getByText('Géneros: Acción · Aventura.')).toBeInTheDocument();
     expect(screen.getByText('Aún no tienes series activas')).toBeInTheDocument();
@@ -223,6 +233,134 @@ describe('DashboardPage', () => {
 
     await waitFor(() => {
       expect(useLibraryStore.getState().entries['ANIME:201']?.progress).toBe(5);
+    });
+  });
+
+  it('muestra ▶ E{nextEp} solo con proveedor activo en Anime/Donghua y reproduce + marca visto sin navegar', async () => {
+    getTrendingMock.mockResolvedValue(makeTrendingPage([makeSummary()]));
+
+    const activeAnime = makeLibraryEntry(301, null, 'Frieren Dash');
+    const activeManga: LibraryEntry = {
+      ...makeLibraryEntry(302, null, 'Berserk Manga'),
+      id: 'MANGA:302',
+      category: 'MANGA',
+      snapshot: makeSummary({
+        anilistId: 302,
+        category: 'MANGA',
+        format: 'MANGA',
+        titles: { romaji: 'Berserk Manga', english: null, native: null },
+        totalEpisodes: null,
+        totalChapters: 364,
+      }),
+    };
+
+    await repo.bulkUpsert([activeAnime, activeManga]);
+    useLibraryStore.setState({
+      entries: {
+        [activeAnime.id]: activeAnime,
+        [activeManga.id]: activeManga,
+      },
+    });
+
+    // Con modo 'off' no debe mostrar botón de reproducir episodio
+    const { rerender } = renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('Continuar viendo y leyendo')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Reproducir episodio 6 de Frieren Dash' }),
+    ).not.toBeInTheDocument();
+
+    // Activar proveedor local -> aparece ▶ E6 para Anime y NO para Manga
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'http://localhost:4000');
+    act(() => {
+      useExternalSourceStore.getState().setMode('local');
+    });
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <LazyMotion features={domMax} strict>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/detalle/:category/:anilistId" element={<div>Detalle</div>} />
+            </Routes>
+          </MemoryRouter>
+        </LazyMotion>
+      </QueryClientProvider>,
+    );
+
+    const playButton = screen.getByRole('button', {
+      name: 'Reproducir episodio 6 de Frieren Dash',
+    });
+    expect(playButton).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Reproducir episodio .* Berserk Manga/i }),
+    ).not.toBeInTheDocument();
+
+    vi.mocked(mediaService.searchExternalSource).mockResolvedValue({
+      query: 'Frieren Dash',
+      provider: 'tioanime',
+      results: [
+        {
+          slug: 'frieren-dash',
+          title: 'Frieren Dash',
+          type: 'TV',
+          coverUrl: null,
+          provider: 'tioanime',
+        },
+      ],
+    });
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'frieren-dash',
+      provider: 'tioanime',
+      episodes: [{ number: 6, url: null }],
+    });
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'frieren-dash',
+      episode: 6,
+      provider: 'tioanime',
+      sources: [
+        {
+          server: 'DashMp4',
+          kind: 'mp4',
+          url: 'https://cdn.test/ep6.mp4',
+          language: 'SUB',
+          priority: 1,
+        },
+      ],
+    });
+
+    await act(async () => {
+      fireEvent.click(playButton);
+    });
+
+    // Permanece en Inicio (sin navegar a Detalle) y abre EpisodePlayerModal diferido en Episodio 6
+    expect(screen.queryByText('Detalle')).not.toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByText('Episodio 6')).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Marcar E6 como visto' }));
+    });
+
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries['ANIME:301']?.progress).toBe(6);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '«Frieren Dash» — Episodio 6 marcado como visto',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries['ANIME:301']?.progress).toBe(5);
     });
   });
 });

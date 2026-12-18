@@ -6,9 +6,11 @@ import {
 } from '@/config/externalSourcePresets';
 import {
   EXTERNAL_SOURCE_STORAGE_KEY,
+  MAX_MEDIA_PLAYBACK_PREFS,
   buildSlugOverrideKey,
   resetExternalSourceStore,
   resolveHydratedMode,
+  sanitizeMediaPlaybackPrefs,
   useExternalSourceStore,
 } from './useExternalSourceStore';
 
@@ -102,6 +104,60 @@ describe('useExternalSourceStore & externalSourcePresets', () => {
     expect(resolveHydratedMode({ mode: 'local' }, { cloud: presets.cloud, local: '' })).toEqual({
       mode: 'off',
       baseUrl: '',
+    });
+  });
+
+  it('persiste mediaPlaybackPrefs por mediaKey con límite acotado y saneamiento al hidratar', () => {
+    const store = useExternalSourceStore.getState();
+
+    store.setMediaPlaybackPref('ANIME:154587', { provider: 'animeflv', language: 'DUB' });
+    store.setMediaPlaybackPref('ANIME:154587', { provider: 'tioanime' });
+
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toEqual({
+      provider: 'tioanime',
+      language: 'DUB',
+    });
+
+    const persistedRaw = window.localStorage.getItem(EXTERNAL_SOURCE_STORAGE_KEY);
+    const persistedJson = JSON.parse(persistedRaw!) as {
+      state: { mediaPlaybackPrefs?: Record<string, unknown> };
+    };
+    expect(persistedJson.state.mediaPlaybackPrefs?.['ANIME:154587']).toEqual({
+      provider: 'tioanime',
+      language: 'DUB',
+    });
+
+    for (let i = 0; i < MAX_MEDIA_PLAYBACK_PREFS + 10; i += 1) {
+      store.setMediaPlaybackPref(`ANIME:${1000 + i}`, { provider: 'tioanime' });
+    }
+    const keys = Object.keys(useExternalSourceStore.getState().mediaPlaybackPrefs);
+    expect(keys).toHaveLength(MAX_MEDIA_PLAYBACK_PREFS);
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toBeUndefined();
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:1000']).toBeUndefined();
+    expect(
+      useExternalSourceStore.getState().mediaPlaybackPrefs[
+        `ANIME:${1000 + MAX_MEDIA_PLAYBACK_PREFS + 9}`
+      ],
+    ).toEqual({
+      provider: 'tioanime',
+    });
+
+    // Re-tocar una clave existente la mueve al final (LRU) y no es desalojada al añadir otra
+    store.setMediaPlaybackPref('ANIME:1010', { language: 'DUB' });
+    store.setMediaPlaybackPref('ANIME:9999', { provider: 'animeflv' });
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:1010']).toEqual({
+      provider: 'tioanime',
+      language: 'DUB',
+    });
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:1011']).toBeUndefined();
+
+    expect(
+      sanitizeMediaPlaybackPrefs({
+        'ANIME:1': { provider: ' AnimeFLV ', language: 'DUB' },
+        'ANIME:2': { provider: '', language: 'INVALID' },
+      }),
+    ).toEqual({
+      'ANIME:1': { provider: 'animeflv', language: 'DUB' },
     });
   });
 });

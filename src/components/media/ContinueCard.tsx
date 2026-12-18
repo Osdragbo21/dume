@@ -18,6 +18,8 @@ export interface ContinueCardProps {
   to?: string;
   onIncrement?: () => void;
   disableIncrement?: boolean;
+  playEpisodeNumber?: number | null;
+  onPlayEpisode?: () => void;
   className?: string;
 }
 
@@ -37,6 +39,8 @@ export function ContinueCard({
   to,
   onIncrement,
   disableIncrement = false,
+  playEpisodeNumber = null,
+  onPlayEpisode,
   className,
 }: ContinueCardProps) {
   const hasTotal = totalCount !== null && totalCount > 0;
@@ -151,20 +155,38 @@ export function ContinueCard({
           titleBlock
         )}
 
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disableIncrement}
-          aria-label={`Sumar +1 progreso a ${seriesTitle}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onIncrement?.();
-          }}
-          leftIcon={<Plus className="size-3.5 text-jade" aria-hidden="true" />}
-          className="shrink-0"
-        >
-          1
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {onPlayEpisode && playEpisodeNumber !== null && playEpisodeNumber > 0 ? (
+            <Button
+              size="sm"
+              variant="primary"
+              aria-label={`Reproducir episodio ${playEpisodeNumber} de ${seriesTitle}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onPlayEpisode();
+              }}
+              leftIcon={<Play className="size-3.5 fill-current" aria-hidden="true" />}
+              className="shrink-0 px-2.5"
+            >
+              E{playEpisodeNumber}
+            </Button>
+          ) : null}
+
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={disableIncrement}
+            aria-label={`Sumar +1 progreso a ${seriesTitle}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onIncrement?.();
+            }}
+            leftIcon={<Plus className="size-3.5 text-jade" aria-hidden="true" />}
+            className="shrink-0"
+          >
+            1
+          </Button>
+        </div>
       </div>
     </article>
   );

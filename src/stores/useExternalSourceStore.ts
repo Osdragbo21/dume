@@ -6,12 +6,17 @@ import {
   normalizeExternalBaseUrl,
   resolveExternalSourceBaseUrl,
 } from '@/config/externalSourcePresets';
-import type { ExternalProviderInfo, ExternalSourceMode } from '@/types/externalSource';
+import type {
+  ExternalMediaPlaybackPref,
+  ExternalProviderInfo,
+  ExternalSourceMode,
+} from '@/types/externalSource';
 
 export { normalizeExternalBaseUrl };
 
 export const EXTERNAL_SOURCE_STORAGE_KEY = 'dume-external-source-v1';
 export const DEFAULT_EXTERNAL_PROVIDER_ID = 'tioanime';
+export const MAX_MEDIA_PLAYBACK_PREFS = 100;
 
 export const DEFAULT_EXTERNAL_PROVIDERS: readonly ExternalProviderInfo[] = [
   { id: 'tioanime', name: 'TioAnime' },
@@ -24,6 +29,47 @@ export function buildSlugOverrideKey(mediaKey: string, provider: string): string
 
 function isValidMode(value: unknown): value is ExternalSourceMode {
   return value === 'off' || value === 'cloud' || value === 'local';
+}
+
+function clampRecordEntries<T>(record: Record<string, T>, maxEntries: number): Record<string, T> {
+  const keys = Object.keys(record);
+  if (keys.length <= maxEntries) {
+    return record;
+  }
+  const trimmedKeys = keys.slice(keys.length - maxEntries);
+  return Object.fromEntries(trimmedKeys.map((key) => [key, record[key]!]));
+}
+
+export function sanitizeMediaPlaybackPrefs(
+  raw: unknown,
+  maxEntries: number = MAX_MEDIA_PLAYBACK_PREFS,
+): Record<string, ExternalMediaPlaybackPref> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+
+  const sanitized: Record<string, ExternalMediaPlaybackPref> = {};
+  for (const [mediaKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!mediaKey || !value || typeof value !== 'object') {
+      continue;
+    }
+
+    const entry = value as Record<string, unknown>;
+    const cleanPref: ExternalMediaPlaybackPref = {};
+
+    if (typeof entry.provider === 'string' && entry.provider.trim()) {
+      cleanPref.provider = entry.provider.trim().toLowerCase();
+    }
+    if (entry.language === 'SUB' || entry.language === 'DUB') {
+      cleanPref.language = entry.language;
+    }
+
+    if (cleanPref.provider || cleanPref.language) {
+      sanitized[mediaKey] = cleanPref;
+    }
+  }
+
+  return clampRecordEntries(sanitized, maxEntries);
 }
 
 /**
@@ -70,11 +116,13 @@ export interface ExternalSourceState {
   preferredProvider: string;
   availableProviders: ExternalProviderInfo[];
   slugOverrides: Record<string, string>;
+  mediaPlaybackPrefs: Record<string, ExternalMediaPlaybackPref>;
   setMode: (mode: ExternalSourceMode) => boolean;
   setPreferredProvider: (provider: string) => void;
   setAvailableProviders: (providers: ExternalProviderInfo[]) => void;
   setSlugOverride: (mediaKey: string, provider: string, slug: string) => void;
   clearSlugOverride: (mediaKey: string, provider: string) => void;
+  setMediaPlaybackPref: (mediaKey: string, pref: ExternalMediaPlaybackPref) => void;
   disconnect: () => void;
 }
 
@@ -84,6 +132,7 @@ const DEFAULT_STATE = {
   preferredProvider: DEFAULT_EXTERNAL_PROVIDER_ID,
   availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
   slugOverrides: {} as Record<string, string>,
+  mediaPlaybackPrefs: {} as Record<string, ExternalMediaPlaybackPref>,
 };
 
 export const useExternalSourceStore = create<ExternalSourceState>()(
@@ -145,6 +194,39 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
           return { slugOverrides: next };
         });
       },
+      setMediaPlaybackPref: (mediaKey, pref) => {
+        const trimmedKey = mediaKey.trim();
+        if (!trimmedKey) {
+          return;
+        }
+
+        set((state) => {
+          const existing = state.mediaPlaybackPrefs[trimmedKey] ?? {};
+          const nextProvider =
+            typeof pref.provider === 'string' && pref.provider.trim()
+              ? pref.provider.trim().toLowerCase()
+              : existing.provider;
+          const nextLanguage =
+            pref.language === 'SUB' || pref.language === 'DUB' ? pref.language : existing.language;
+
+          if (!nextProvider && !nextLanguage) {
+            return state;
+          }
+
+          const mergedPref: ExternalMediaPlaybackPref = {
+            ...(nextProvider ? { provider: nextProvider } : {}),
+            ...(nextLanguage ? { language: nextLanguage } : {}),
+          };
+
+          const reordered = { ...state.mediaPlaybackPrefs };
+          delete reordered[trimmedKey];
+          reordered[trimmedKey] = mergedPref;
+
+          return {
+            mediaPlaybackPrefs: clampRecordEntries(reordered, MAX_MEDIA_PLAYBACK_PREFS),
+          };
+        });
+      },
       disconnect: () => {
         set({
           mode: 'off',
@@ -160,6 +242,7 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
         preferredProvider: state.preferredProvider,
         availableProviders: state.availableProviders,
         slugOverrides: state.slugOverrides,
+        mediaPlaybackPrefs: state.mediaPlaybackPrefs,
       }),
       merge: (persistedState, currentState) => {
         const { mode, baseUrl } = resolveHydratedMode(persistedState);
@@ -182,6 +265,7 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
             persisted.slugOverrides && typeof persisted.slugOverrides === 'object'
               ? persisted.slugOverrides
               : currentState.slugOverrides,
+          mediaPlaybackPrefs: sanitizeMediaPlaybackPrefs(persisted.mediaPlaybackPrefs),
           mode,
           baseUrl,
         };
@@ -197,6 +281,7 @@ export function resetExternalSourceStore(): void {
     preferredProvider: DEFAULT_EXTERNAL_PROVIDER_ID,
     availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
     slugOverrides: {},
+    mediaPlaybackPrefs: {},
   });
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(EXTERNAL_SOURCE_STORAGE_KEY);

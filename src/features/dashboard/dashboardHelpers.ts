@@ -10,7 +10,38 @@ import {
   getPreferredTitle,
 } from '@/lib/media';
 import type { LibraryEntry, TitleLanguage } from '@/types/library';
-import type { MediaSummary } from '@/types/media';
+import type { MediaItem, MediaSummary } from '@/types/media';
+
+export function computeNextEpisodeNumber(entry: LibraryEntry): number {
+  const nextCandidate = Math.max(1, entry.progress + 1);
+  const total = entry.snapshot.totalEpisodes;
+  return total !== null && total > 0 ? Math.min(nextCandidate, total) : nextCandidate;
+}
+
+export function toMediaItemFromSummary(summary: MediaSummary): MediaItem {
+  return {
+    key: summary.key,
+    anilistId: summary.anilistId,
+    malId: summary.malId,
+    category: summary.category,
+    countryOfOrigin: summary.category === 'DONGHUA' ? 'CN' : null,
+    format: summary.format,
+    releaseStatus: summary.releaseStatus,
+    titles: { ...summary.titles },
+    synopsis: null,
+    coverImage: { ...summary.coverImage },
+    bannerImage: null,
+    genres: [...summary.genres],
+    averageScore: summary.averageScore,
+    season: null,
+    seasonYear: null,
+    totalEpisodes: summary.totalEpisodes,
+    totalChapters: summary.totalChapters,
+    totalVolumes: null,
+    nextAiring: summary.nextAiring ? { ...summary.nextAiring } : null,
+    streamingLinks: [],
+  };
+}
 
 export function buildHeroSlides(
   trendingItems: readonly MediaSummary[],

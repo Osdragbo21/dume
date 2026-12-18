@@ -1,5 +1,5 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import { HeroSpotlight } from '@/components/media/HeroSpotlight';
 import { MediaCarousel } from '@/components/media/MediaCarousel';
 import { PosterCard } from '@/components/media/PosterCard';
@@ -17,6 +17,7 @@ import {
   getPreferredTitle,
 } from '@/lib/media';
 import { RateLimitError } from '@/services/api/rateLimiter';
+import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { LibraryEntry, TrackStatus } from '@/types/library';
@@ -27,12 +28,29 @@ import {
   buildHeroSlides,
   selectActiveEntries,
   selectTodayLibraryReleases,
+  toMediaItemFromSummary,
 } from './dashboardHelpers';
+
+const LazyEpisodePlayerModal = lazy(() =>
+  import('@/features/detail/EpisodePlayerModal').then((mod) => ({
+    default: mod.EpisodePlayerModal,
+  })),
+);
+
+interface DashboardPlayerTarget {
+  entry: LibraryEntry;
+  title: string;
+  initialEpisode: number;
+}
 
 export default function DashboardPage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [playerTarget, setPlayerTarget] = useState<DashboardPlayerTarget | null>(null);
 
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
+  const externalMode = useExternalSourceStore((state) => state.mode);
+  const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
+  const canPlayExternal = externalMode !== 'off' && Boolean(externalBaseUrl);
   const entriesMap = useLibraryStore((state) => state.entries);
   const incrementProgress = useLibraryStore((state) => state.incrementProgress);
   const restoreEntry = useLibraryStore((state) => state.restoreEntry);
@@ -98,6 +116,46 @@ export default function DashboardPage() {
     [incrementProgress, restoreEntry],
   );
 
+  const handleMarkEpisodeWatched = useCallback(
+    async (baseEntry: LibraryEntry, title: string, episodeNumber: number) => {
+      const previous = entriesMap[baseEntry.id] ?? baseEntry;
+      const total = previous.snapshot.totalEpisodes;
+      const clampedEpisode =
+        total !== null && total > 0 ? Math.min(episodeNumber, total) : episodeNumber;
+      const nextProgress = Math.max(previous.progress, clampedEpisode);
+      const isCompleted = total !== null && total > 0 && nextProgress >= total;
+      const watchedSet = new Set(previous.watchedEpisodes);
+      watchedSet.add(clampedEpisode);
+
+      await upsertMediaEntry({
+        media: previous.snapshot,
+        progress: nextProgress,
+        status: isCompleted
+          ? 'COMPLETED'
+          : previous.status === 'PLANNED'
+            ? 'ACTIVE'
+            : previous.status,
+        watchedEpisodes: Array.from(watchedSet).sort((a, b) => a - b),
+        completedAt: isCompleted
+          ? (previous.completedAt ?? new Date().toISOString())
+          : previous.completedAt,
+      });
+
+      setToast({
+        id: `dash-ep-${previous.id}-${Date.now()}`,
+        message: isCompleted
+          ? `¡Completaste «${title}» (Ep. ${nextProgress})!`
+          : `«${title}» — Episodio ${clampedEpisode} marcado como visto`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void restoreEntry(previous);
+        },
+      });
+    },
+    [entriesMap, upsertMediaEntry, restoreEntry],
+  );
+
   const heroSlides = useMemo(
     () =>
       buildHeroSlides(trendingItems, entriesMap, titleLanguage, (media, title) => {
@@ -138,8 +196,12 @@ export default function DashboardPage() {
         <DashboardContinueSection
           activeEntries={activeEntries}
           titleLanguage={titleLanguage}
+          canPlayExternal={canPlayExternal}
           onIncrement={(entry, title) => {
             void handleIncrement(entry, title);
+          }}
+          onPlayEpisode={(entry, episodeNumber, title) => {
+            setPlayerTarget({ entry, title, initialEpisode: episodeNumber });
           }}
         />
 
@@ -227,6 +289,25 @@ export default function DashboardPage() {
           )}
         </section>
       </div>
+
+      {playerTarget ? (
+        <Suspense fallback={null}>
+          <LazyEpisodePlayerModal
+            isOpen={true}
+            media={toMediaItemFromSummary(
+              (entriesMap[playerTarget.entry.id] ?? playerTarget.entry).snapshot,
+            )}
+            seriesTitle={playerTarget.title}
+            initialEpisode={playerTarget.initialEpisode}
+            fallbackEpisodes={[]}
+            entry={entriesMap[playerTarget.entry.id] ?? playerTarget.entry}
+            onClose={() => setPlayerTarget(null)}
+            onMarkEpisodeWatched={(episodeNumber) => {
+              void handleMarkEpisodeWatched(playerTarget.entry, playerTarget.title, episodeNumber);
+            }}
+          />
+        </Suspense>
+      ) : null}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

@@ -387,12 +387,82 @@ describe('EpisodePlayerModal', () => {
     });
 
     expect(useExternalSourceStore.getState().mode).toBe('cloud');
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toBeUndefined();
     expect(mediaService.searchExternalSource).toHaveBeenLastCalledWith(
       'https://cloud.onrender.com',
       'Sousou no Frieren',
       'tioanime',
       expect.any(AbortSignal),
       45_000,
+    );
+  });
+
+  it('recuerda proveedor e idioma manuales por obra sin sobrescribir preferencias durante fallbacks automáticos', async () => {
+    useExternalSourceStore.getState().setMediaPlaybackPref('ANIME:154587', {
+      provider: 'animeflv',
+      language: 'DUB',
+    });
+
+    vi.mocked(mediaService.searchExternalSource).mockResolvedValue({
+      query: 'Sousou no Frieren',
+      provider: 'animeflv',
+      results: [
+        {
+          slug: 'frieren-flv',
+          title: 'Sousou no Frieren',
+          type: 'TV',
+          coverUrl: null,
+          provider: 'animeflv',
+        },
+      ],
+    });
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'frieren-flv',
+      provider: 'animeflv',
+      episodes: [{ number: 1, url: null }],
+    });
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'frieren-flv',
+      episode: 1,
+      provider: 'animeflv',
+      // Solo tiene SUB -> el fallback automático pasa a SUB sin sobrescribir language='DUB' guardado
+      sources: [
+        {
+          server: 'OnlySubServer',
+          kind: 'mp4',
+          url: 'https://flv.test/sub1.mp4',
+          language: 'SUB',
+          priority: 1,
+        },
+      ],
+    });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /OnlySubServer/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    // Usó animeflv guardado al abrir y mantuvo intacta la preferencia 'DUB' tras fallback automático
+    expect(mediaService.searchExternalSource).toHaveBeenCalledWith(
+      'http://localhost:4000',
+      'Sousou no Frieren',
+      'animeflv',
+      expect.any(AbortSignal),
+      10_000,
+    );
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toEqual({
+      provider: 'animeflv',
+      language: 'DUB',
+    });
+
+    // Cambiar manualmente a TioAnime actualiza mediaPlaybackPrefs.provider
+    fireEvent.click(screen.getByRole('button', { name: 'TioAnime' }));
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']?.provider).toBe(
+      'tioanime',
     );
   });
 });
