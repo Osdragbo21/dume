@@ -8,6 +8,7 @@ import type * as MediaServiceModule from '@/services/mediaService';
 import { resetExternalSourceStore, useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import type { MediaItem } from '@/types/media';
 import { EpisodePlayerModal } from './EpisodePlayerModal';
+import { EMBED_SANDBOX_POLICY } from './ExternalVideoSurface';
 
 const hlsLoadSourceMock = vi.fn();
 const hlsAttachMediaMock = vi.fn();
@@ -210,22 +211,39 @@ describe('EpisodePlayerModal', () => {
     const iframe = await screen.findByTitle('Sousou no Frieren — Episodio 1');
     expect(iframe.tagName).toBe('IFRAME');
     expect(iframe).toHaveAttribute('referrerPolicy', 'no-referrer');
+    expect(iframe).not.toHaveAttribute('sandbox');
     expect(screen.getByRole('link', { name: /Abrir en nueva pestaña/i })).toHaveAttribute(
       'href',
       'https://embed.test/ep1',
     );
 
-    // Cambiar a DUB carga hls.js de forma diferida
+    // Toggle Anti-popups: aplica sandbox, muestra aviso y remonta el iframe
+    const sandboxToggle = screen.getByRole('button', { name: 'Anti-popups' });
+    expect(sandboxToggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(sandboxToggle);
+    expect(sandboxToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Si el servidor no carga, desactiva Anti-popups')).toBeInTheDocument();
+
+    const remountedIframe = screen.getByTitle('Sousou no Frieren — Episodio 1');
+    expect(remountedIframe).not.toBe(iframe);
+    expect(remountedIframe).toHaveAttribute('sandbox', EMBED_SANDBOX_POLICY);
+    expect(remountedIframe.getAttribute('sandbox')).not.toContain('allow-popups');
+    expect(remountedIframe.getAttribute('sandbox')).not.toContain('allow-top-navigation');
+
+    // Cambiar a DUB carga hls.js de forma diferida y oculta Anti-popups (solo embeds)
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'DUB' }));
     });
     await waitFor(() => {
       expect(hlsLoadSourceMock).toHaveBeenCalledWith('https://cdn.test/ep1-dub.m3u8');
     });
+    expect(screen.queryByRole('button', { name: 'Anti-popups' })).not.toBeInTheDocument();
 
-    // Avanzar al episodio 2 hace fallback automático a SUB (ya que ep 2 solo tiene SUB) y priority 1 (MP4)
+    // Salto compacto "Ir al ep. #" dentro del reproductor sin cerrar el modal
+    const jumpInput = screen.getByLabelText('Ir al ep. #');
+    fireEvent.change(jumpInput, { target: { value: '2' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      fireEvent.submit(jumpInput.closest('form')!);
     });
     await waitFor(() => {
       expect(screen.getByText('Episodio 2')).toBeInTheDocument();
@@ -235,6 +253,20 @@ describe('EpisodePlayerModal', () => {
       );
     });
     expect(hlsDestroyMock).toHaveBeenCalled();
+
+    // Retroceder con Anterior y avanzar con Siguiente
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Episodio 1')).toBeInTheDocument();
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Episodio 2')).toBeInTheDocument();
+    });
 
     // Marcar episodio 2 visto
     fireEvent.click(screen.getByRole('button', { name: 'Marcar E2 como visto' }));
@@ -309,7 +341,7 @@ describe('EpisodePlayerModal', () => {
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Cambiar a AnimeFLV' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Probar en AnimeFLV' }));
     });
 
     await waitFor(() => {
@@ -318,6 +350,101 @@ describe('EpisodePlayerModal', () => {
         'true',
       );
     });
+    // El salto rápido no sobrescribe la preferencia guardada
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toBeUndefined();
+  });
+
+  it('en modo nube ofrece Probar en MonosChinos (evitando latanime/jkanime) y omite el botón si no hay otro canal estable', async () => {
+    useExternalSourceStore.getState().setMode('cloud');
+    useExternalSourceStore.getState().setAvailableProviders([
+      { id: 'tioanime', name: 'TioAnime' },
+      { id: 'latanime', name: 'LatAnime' },
+      { id: 'jkanime', name: 'JKAnime' },
+      { id: 'monoschinos', name: 'MonosChinos' },
+    ]);
+
+    vi.mocked(mediaService.searchExternalSource).mockImplementation(
+      async (_base, query, provider) => ({
+        query,
+        provider,
+        results: [
+          {
+            slug: `slug-${provider}`,
+            title: 'Sousou no Frieren',
+            type: 'TV',
+            coverUrl: null,
+            provider,
+          },
+        ],
+      }),
+    );
+
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'slug-tioanime',
+      provider: 'tioanime',
+      episodes: [{ number: 1, url: null }],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodeSources).mockImplementation(
+      async (_base, _slug, _ep, provider) => {
+        if (provider === 'tioanime') {
+          return {
+            slug: 'slug-tioanime',
+            episode: 1,
+            provider: 'tioanime',
+            sources: [],
+          };
+        }
+        return {
+          slug: 'slug-monoschinos',
+          episode: 1,
+          provider: 'monoschinos',
+          sources: [
+            {
+              server: 'MonosServer',
+              kind: 'mp4',
+              url: 'https://monos.test/ep1.mp4',
+              language: 'SUB',
+              priority: 1,
+            },
+          ],
+        };
+      },
+    );
+
+    const { unmount } = renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByText('Sin fuentes disponibles para este episodio')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('button', { name: /LatAnime/i })).not.toHaveTextContent(/Probar en/i);
+    const cloudAltBtn = screen.getByRole('button', { name: 'Probar en MonosChinos' });
+    await act(async () => {
+      fireEvent.click(cloudAltBtn);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /MonosServer/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toBeUndefined();
+    unmount();
+
+    // Si en modo nube solo quedan tioanime + proveedores restringidos, omite el botón alternativo
+    useExternalSourceStore.getState().setAvailableProviders([
+      { id: 'tioanime', name: 'TioAnime' },
+      { id: 'latanime', name: 'LatAnime' },
+      { id: 'jkanime', name: 'JKAnime' },
+    ]);
+
+    renderPlayer();
+    await waitFor(() => {
+      expect(screen.getByText('Sin fuentes disponibles para este episodio')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: /Probar en/i })).not.toBeInTheDocument();
   });
 
   it('ofrece Cambiar a Modo Nube ante fallo de red en Modo Completo y cambia latanime a tioanime', async () => {

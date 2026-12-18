@@ -1,18 +1,25 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronLeft, ChevronRight, Info, RefreshCw, Tv } from 'lucide-react';
-import { useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { EpisodeCard } from '@/components/media/EpisodeCard';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useEpisodeDetail, useMediaEpisodes } from '@/hooks/useMediaDetail';
+import { mediaQueryKeys } from '@/lib/queryClient';
 import { RateLimitError } from '@/services/api/rateLimiter';
 import { isSingleEntryAnime } from '@/services/mediaService';
 import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
-import type { EpisodeSummary } from '@/types/episode';
+import type { EpisodeListResult, EpisodeSummary } from '@/types/episode';
 import type { LibraryEntry } from '@/types/library';
 import type { MediaItem } from '@/types/media';
 import { EpisodePlayerModal } from './EpisodePlayerModal';
-import { formatEpisodeDate, formatEpisodeDuration } from './detailHelpers';
+import {
+  buildEpisodePageBlocks,
+  formatEpisodeDate,
+  formatEpisodeDuration,
+  resolveEpisodeJumpTarget,
+} from './detailHelpers';
 
 export interface MediaEpisodesTabProps {
   media: MediaItem;
@@ -30,6 +37,7 @@ interface DetailEpisodeItemProps {
   hideEpisodeSpoilers: boolean;
   onMarkWatched: (episodeNumber: number) => void;
   onPlayEpisode?: (episodeNumber: number) => void;
+  highlighted?: boolean;
 }
 
 function DetailEpisodeItem({
@@ -40,6 +48,7 @@ function DetailEpisodeItem({
   hideEpisodeSpoilers,
   onMarkWatched,
   onPlayEpisode,
+  highlighted = false,
 }: DetailEpisodeItemProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -60,6 +69,9 @@ function DetailEpisodeItem({
 
   return (
     <EpisodeCard
+      id={`episode-card-${episode.number}`}
+      tabIndex={highlighted ? -1 : undefined}
+      highlighted={highlighted}
       number={episode.number}
       seriesTitle={seriesTitle}
       title={episode.title}
@@ -84,16 +96,38 @@ function DetailEpisodeItem({
   );
 }
 
-export function MediaEpisodesTab({
+const HIGHLIGHT_DURATION_MS = 2500;
+const DEFAULT_EPISODE_PAGE_SIZE = 100;
+
+function focusEpisodeCardElement(episodeNumber: number): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const element = document.getElementById(`episode-card-${episodeNumber}`);
+  if (!element) {
+    return;
+  }
+  element.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  element.focus({ preventScroll: true });
+}
+
+function MediaEpisodesTabContent({
   media,
   seriesTitle,
   entry,
   hideEpisodeSpoilers,
   onMarkEpisodeWatched,
 }: MediaEpisodesTabProps) {
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [playingEpisodeNumber, setPlayingEpisodeNumber] = useState<number | null>(null);
   const [manualRetryFailed, setManualRetryFailed] = useState(false);
+  const [jumpInput, setJumpInput] = useState('');
+  const [jumpRequest, setJumpRequest] = useState<{
+    episode: number;
+    adjustmentCount: number;
+  } | null>(null);
+
   const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
   const canPlayExternal = Boolean(externalBaseUrl) && media.category !== 'MANGA';
 
@@ -102,6 +136,155 @@ export function MediaEpisodesTab({
     page,
     enabled: true,
   });
+
+  const data = episodesQuery.data;
+  const episodes = useMemo(() => data?.items ?? [], [data?.items]);
+  const lastPage = data?.lastPage ?? 1;
+  const episodeQueryKeyId = media.malId ?? media.key;
+
+  const matchedJumpEpisode =
+    jumpRequest !== null &&
+    !episodesQuery.isLoading &&
+    episodes.some((ep) => ep.number === jumpRequest.episode)
+      ? jumpRequest.episode
+      : null;
+
+  useEffect(() => {
+    if (matchedJumpEpisode === null || typeof window === 'undefined') {
+      return;
+    }
+
+    const rafId =
+      typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame(() => focusEpisodeCardElement(matchedJumpEpisode))
+        : null;
+    if (rafId === null) {
+      focusEpisodeCardElement(matchedJumpEpisode);
+    }
+
+    const timer = window.setTimeout(() => {
+      setJumpRequest((current) => (current?.episode === matchedJumpEpisode ? null : current));
+    }, HIGHLIGHT_DURATION_MS);
+
+    return () => {
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.clearTimeout(timer);
+    };
+  }, [matchedJumpEpisode]);
+
+  useEffect(() => {
+    if (
+      jumpRequest === null ||
+      matchedJumpEpisode !== null ||
+      episodesQuery.isLoading ||
+      episodes.length === 0 ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+
+    const firstEp = episodes[0]!.number;
+    const lastEp = episodes[episodes.length - 1]!.number;
+    let nextPage: number | null = null;
+
+    if (jumpRequest.adjustmentCount < 2) {
+      if (jumpRequest.episode > lastEp && page < lastPage) {
+        nextPage = Math.min(lastPage, page + 1);
+      } else if (jumpRequest.episode < firstEp && page > 1) {
+        nextPage = Math.max(1, page - 1);
+      }
+    }
+
+    const timer = window.setTimeout(() => {
+      if (nextPage !== null) {
+        setJumpRequest((current) =>
+          current
+            ? { episode: current.episode, adjustmentCount: current.adjustmentCount + 1 }
+            : null,
+        );
+        setPage(nextPage);
+      } else {
+        setJumpRequest(null);
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [jumpRequest, matchedJumpEpisode, episodesQuery.isLoading, episodes, page, lastPage]);
+
+  const knownPagesSnapshot = useMemo(() => {
+    const map = new Map<number, EpisodeSummary[]>();
+    if (data && episodes.length > 0) {
+      map.set(data.currentPage, episodes);
+    }
+    for (let p = 1; p <= lastPage; p += 1) {
+      if (map.has(p)) {
+        continue;
+      }
+      const cached = queryClient.getQueryData<EpisodeListResult>(
+        mediaQueryKeys.episodes(episodeQueryKeyId, p),
+      );
+      if (cached && cached.items.length > 0) {
+        map.set(p, cached.items);
+      }
+    }
+    return map;
+  }, [data, episodes, lastPage, queryClient, episodeQueryKeyId]);
+
+  const detectedPageSize = useMemo(() => {
+    if (data && data.currentPage < data.lastPage && episodes.length > 0) {
+      return episodes.length;
+    }
+    for (const [pageNumber, items] of knownPagesSnapshot.entries()) {
+      if (pageNumber < lastPage && items.length > 0) {
+        return items.length;
+      }
+    }
+    return DEFAULT_EPISODE_PAGE_SIZE;
+  }, [data, episodes.length, knownPagesSnapshot, lastPage]);
+
+  const pageBlocks = useMemo(() => {
+    const pageOne = knownPagesSnapshot.get(1);
+    const inferredFirst =
+      pageOne && pageOne.length > 0
+        ? pageOne[0]!.number
+        : episodes.length > 0
+          ? Math.max(0, episodes[0]!.number - (page - 1) * detectedPageSize)
+          : 1;
+    return buildEpisodePageBlocks(
+      lastPage,
+      detectedPageSize,
+      inferredFirst,
+      media.totalEpisodes,
+      knownPagesSnapshot,
+    );
+  }, [knownPagesSnapshot, episodes, page, detectedPageSize, lastPage, media.totalEpisodes]);
+
+  const handleJumpSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsed = Number.parseInt(jumpInput.trim(), 10);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return;
+    }
+
+    const resolution = resolveEpisodeJumpTarget({
+      targetEpisode: parsed,
+      currentPage: page,
+      lastPage,
+      pageSize: detectedPageSize,
+      currentItems: episodes,
+      knownPages: knownPagesSnapshot,
+    });
+
+    setJumpRequest({ episode: parsed, adjustmentCount: 0 });
+    if (resolution.page !== page) {
+      setPage(resolution.page);
+    }
+    setJumpInput('');
+  };
 
   if (episodesQuery.isLoading) {
     return (
@@ -151,8 +334,6 @@ export function MediaEpisodesTab({
     );
   }
 
-  const data = episodesQuery.data;
-  const episodes = data?.items ?? [];
   const isSingleEntry = isSingleEntryAnime(media);
   const isFallback =
     !isSingleEntry && (media.malId === null || data?.source === 'ANILIST_FALLBACK');
@@ -178,8 +359,58 @@ export function MediaEpisodesTab({
     );
   }
 
+  const hasMultiplePages = Boolean(
+    data && (data.lastPage > 1 || data.hasNextPage || data.currentPage > 1),
+  );
+
   return (
     <div className="space-y-5">
+      {hasMultiplePages ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="episode-block-select"
+              className="text-xs font-medium text-ink-secondary"
+            >
+              Bloque
+            </label>
+            <select
+              id="episode-block-select"
+              aria-label="Bloque de episodios"
+              value={page}
+              onChange={(event) => {
+                setJumpRequest(null);
+                setPage(Number.parseInt(event.target.value, 10));
+              }}
+              className="min-h-9 rounded-xl border border-line bg-elevated px-3 text-xs font-medium text-ink focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {pageBlocks.map((block) => (
+                <option key={block.page} value={block.page}>
+                  {block.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <form onSubmit={handleJumpSubmit} className="flex items-center gap-1.5">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={media.totalEpisodes ?? undefined}
+              value={jumpInput}
+              onChange={(event) => setJumpInput(event.target.value)}
+              aria-label="Ir al ep. #"
+              placeholder="Ir al ep. #"
+              className="h-9 w-26 rounded-xl border border-line bg-elevated px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent tabular-nums"
+            />
+            <Button type="submit" size="sm" variant="secondary">
+              Ir
+            </Button>
+          </form>
+        </div>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {episodes.map((episode) => (
           <DetailEpisodeItem
@@ -191,6 +422,7 @@ export function MediaEpisodesTab({
             hideEpisodeSpoilers={hideEpisodeSpoilers}
             onMarkWatched={onMarkEpisodeWatched}
             onPlayEpisode={canPlayExternal ? setPlayingEpisodeNumber : undefined}
+            highlighted={matchedJumpEpisode === episode.number}
           />
         ))}
       </div>
@@ -230,14 +462,17 @@ export function MediaEpisodesTab({
         </div>
       ) : null}
 
-      {data && (data.hasNextPage || data.currentPage > 1) ? (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+      {hasMultiplePages && data ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
           <Button
             size="sm"
             variant="secondary"
             disabled={page <= 1}
             leftIcon={<ChevronLeft className="size-4" aria-hidden="true" />}
-            onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+            onClick={() => {
+              setJumpRequest(null);
+              setPage((prev) => Math.max(1, prev - 1));
+            }}
           >
             Anterior
           </Button>
@@ -249,7 +484,10 @@ export function MediaEpisodesTab({
             variant="secondary"
             disabled={!data.hasNextPage}
             rightIcon={<ChevronRight className="size-4" aria-hidden="true" />}
-            onClick={() => setPage((prev) => prev + 1)}
+            onClick={() => {
+              setJumpRequest(null);
+              setPage((prev) => prev + 1);
+            }}
           >
             Siguiente
           </Button>
@@ -268,4 +506,8 @@ export function MediaEpisodesTab({
       />
     </div>
   );
+}
+
+export function MediaEpisodesTab(props: MediaEpisodesTabProps) {
+  return <MediaEpisodesTabContent key={props.media.key} {...props} />;
 }

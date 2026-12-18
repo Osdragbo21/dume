@@ -42,3 +42,6 @@ visual/
 # Firebase
 .firebase/
 .env.local
+
+# Guia
+guia/

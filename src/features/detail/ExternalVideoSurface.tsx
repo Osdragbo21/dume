@@ -7,7 +7,11 @@ import type { ExternalVideoSource } from '@/types/externalSource';
 export interface ExternalVideoSurfaceProps {
   source: ExternalVideoSource;
   title: string;
+  embedSandboxEnabled?: boolean;
 }
+
+export const EMBED_SANDBOX_POLICY =
+  'allow-scripts allow-same-origin allow-presentation allow-fullscreen';
 
 const KIND_LABELS: Record<ExternalVideoSource['kind'], string> = {
   hls: 'HLS',
@@ -15,7 +19,11 @@ const KIND_LABELS: Record<ExternalVideoSource['kind'], string> = {
   embed: 'Embed',
 };
 
-export function ExternalVideoSurface({ source, title }: ExternalVideoSurfaceProps) {
+export function ExternalVideoSurface({
+  source,
+  title,
+  embedSandboxEnabled = false,
+}: ExternalVideoSurfaceProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [errorState, setErrorState] = useState<{ url: string; message: string } | null>(null);
   const playbackError = errorState?.url === source.url ? errorState.message : null;
@@ -114,11 +122,12 @@ export function ExternalVideoSurface({ source, title }: ExternalVideoSurfaceProp
           </div>
         ) : source.kind === 'embed' ? (
           <iframe
-            key={source.url}
+            key={`${source.url}::sandbox:${embedSandboxEnabled ? 'on' : 'off'}`}
             src={source.url}
             title={title}
             allowFullScreen
             referrerPolicy="no-referrer"
+            sandbox={embedSandboxEnabled ? EMBED_SANDBOX_POLICY : undefined}
             className="h-full w-full border-0"
           />
         ) : source.kind === 'mp4' ? (

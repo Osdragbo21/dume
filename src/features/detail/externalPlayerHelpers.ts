@@ -50,24 +50,12 @@ export function computeEpisodeNeighbors(
   fallbackEpisodes: readonly EpisodeSummary[],
   totalEpisodes: number | null,
 ): { prevEpisode: number | null; nextEpisode: number | null } {
-  const numbers = new Set<number>();
-
-  if (externalEpisodes.length > 0) {
-    for (const ep of externalEpisodes) {
-      numbers.add(ep.number);
-    }
-  } else if (fallbackEpisodes.length > 0) {
-    for (const ep of fallbackEpisodes) {
-      numbers.add(ep.number);
-    }
-  } else if (totalEpisodes !== null && totalEpisodes > 0) {
-    for (let i = 1; i <= totalEpisodes; i += 1) {
-      numbers.add(i);
-    }
-  }
-
-  numbers.add(activeEpisode);
-  const sorted = Array.from(numbers).sort((a, b) => a - b);
+  const sorted = computeAvailableEpisodeNumbers(
+    activeEpisode,
+    externalEpisodes,
+    fallbackEpisodes,
+    totalEpisodes,
+  );
   const currentIndex = sorted.indexOf(activeEpisode);
 
   const prevEpisode = currentIndex > 0 ? sorted[currentIndex - 1]! : null;
@@ -85,16 +73,166 @@ export function computeEpisodeNeighbors(
   return { prevEpisode, nextEpisode };
 }
 
+export const CLOUD_STABLE_PROVIDERS = ['tioanime', 'monoschinos'] as const;
+
 export function isCloudRestrictedProvider(providerId: string): boolean {
   const normalized = providerId.trim().toLowerCase();
   return normalized === 'latanime' || normalized === 'jkanime';
 }
 
-export function resolveCloudFallbackProvider(currentProvider: string): string {
-  if (isCloudRestrictedProvider(currentProvider)) {
-    return 'tioanime';
+export function resolveCloudFallbackProvider(
+  currentProvider: string,
+  availableProviders?: readonly ExternalProviderInfo[],
+): string {
+  if (!isCloudRestrictedProvider(currentProvider)) {
+    return currentProvider;
   }
-  return currentProvider;
+
+  if (availableProviders && availableProviders.length > 0) {
+    for (const stableId of CLOUD_STABLE_PROVIDERS) {
+      const match = availableProviders.find((p) => p.id.trim().toLowerCase() === stableId);
+      if (match) {
+        return match.id;
+      }
+    }
+    const cloudSafe = availableProviders.find((p) => !isCloudRestrictedProvider(p.id));
+    if (cloudSafe) {
+      return cloudSafe.id;
+    }
+  }
+
+  return 'tioanime';
+}
+
+export function resolveNextAlternateProvider({
+  activeProvider,
+  availableProviders,
+  mode,
+}: {
+  activeProvider: string;
+  availableProviders: readonly ExternalProviderInfo[];
+  mode: ExternalSourceMode;
+}): ExternalProviderInfo | null {
+  const normalizedActive = activeProvider.trim().toLowerCase();
+  const candidates = availableProviders.filter((provider) => {
+    const normalizedId = provider.id.trim().toLowerCase();
+    if (normalizedId === normalizedActive) {
+      return false;
+    }
+    if (mode === 'cloud' && isCloudRestrictedProvider(normalizedId)) {
+      return false;
+    }
+    return true;
+  });
+
+  if (candidates.length === 0) {
+    return null;
+  }
+
+  if (mode === 'cloud') {
+    for (const stableId of CLOUD_STABLE_PROVIDERS) {
+      const preferred = candidates.find((p) => p.id.trim().toLowerCase() === stableId);
+      if (preferred) {
+        return preferred;
+      }
+    }
+  }
+
+  return candidates[0] ?? null;
+}
+
+export interface EpisodeBounds {
+  min: number;
+  max: number | null;
+  numbers: number[];
+}
+
+export function computeAvailableEpisodeNumbers(
+  activeEpisode: number,
+  externalEpisodes: readonly ExternalEpisodeItem[],
+  fallbackEpisodes: readonly EpisodeSummary[],
+  totalEpisodes: number | null,
+): number[] {
+  const numbers = new Set<number>();
+
+  if (externalEpisodes.length > 0) {
+    for (const ep of externalEpisodes) {
+      if (Number.isInteger(ep.number) && ep.number >= 0) {
+        numbers.add(ep.number);
+      }
+    }
+  } else if (fallbackEpisodes.length > 0) {
+    for (const ep of fallbackEpisodes) {
+      if (Number.isInteger(ep.number) && ep.number >= 0) {
+        numbers.add(ep.number);
+      }
+    }
+  } else if (totalEpisodes !== null && totalEpisodes > 0) {
+    for (let i = 1; i <= totalEpisodes; i += 1) {
+      numbers.add(i);
+    }
+  }
+
+  if (Number.isInteger(activeEpisode) && activeEpisode >= 0) {
+    numbers.add(activeEpisode);
+  }
+
+  return Array.from(numbers).sort((a, b) => a - b);
+}
+
+export function computeEpisodeBounds(
+  activeEpisode: number,
+  externalEpisodes: readonly ExternalEpisodeItem[],
+  fallbackEpisodes: readonly EpisodeSummary[],
+  totalEpisodes: number | null,
+): EpisodeBounds {
+  const numbers = computeAvailableEpisodeNumbers(
+    activeEpisode,
+    externalEpisodes,
+    fallbackEpisodes,
+    totalEpisodes,
+  );
+  const min = numbers[0] ?? Math.min(1, activeEpisode);
+  const hasBoundedList =
+    externalEpisodes.length > 0 ||
+    fallbackEpisodes.length > 0 ||
+    (totalEpisodes !== null && totalEpisodes > 0);
+  const max = hasBoundedList ? (numbers[numbers.length - 1] ?? null) : null;
+
+  return { min, max, numbers };
+}
+
+export function resolveJumpEpisodeNumber(rawNumber: number, bounds: EpisodeBounds): number | null {
+  if (!Number.isFinite(rawNumber) || !Number.isInteger(rawNumber)) {
+    return null;
+  }
+  if (rawNumber < 0 || (rawNumber === 0 && bounds.min > 0)) {
+    return null;
+  }
+
+  if (bounds.numbers.includes(rawNumber)) {
+    return rawNumber;
+  }
+
+  let clamped = Math.max(bounds.min, rawNumber);
+  if (bounds.max !== null) {
+    clamped = Math.min(bounds.max, clamped);
+  }
+
+  if (bounds.numbers.length > 1) {
+    let nearest = bounds.numbers[0]!;
+    let bestDistance = Math.abs(nearest - clamped);
+    for (const candidate of bounds.numbers) {
+      const distance = Math.abs(candidate - clamped);
+      if (distance < bestDistance) {
+        nearest = candidate;
+        bestDistance = distance;
+      }
+    }
+    return nearest;
+  }
+
+  return clamped;
 }
 
 export function resolveInitialPlayerProvider({
@@ -126,8 +264,11 @@ export function resolveInitialPlayerProvider({
     return preferredProvider;
   }
   if (mode === 'cloud') {
-    if (availableProviders.some((p) => p.id === 'tioanime')) {
-      return 'tioanime';
+    for (const stableId of CLOUD_STABLE_PROVIDERS) {
+      const match = availableProviders.find((p) => p.id.trim().toLowerCase() === stableId);
+      if (match) {
+        return match.id;
+      }
     }
     const cloudSafe = availableProviders.find((p) => !isCloudRestrictedProvider(p.id));
     if (cloudSafe) {

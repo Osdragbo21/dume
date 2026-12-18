@@ -25,11 +25,15 @@ function ThemeIcon({ theme }: { theme: ThemePreference }) {
   return <Monitor className="size-4.5 shrink-0" aria-hidden="true" />;
 }
 
+export interface TopNavbarProps {
+  onOpenCommandPalette?: () => void;
+}
+
 /**
  * Translucent desktop top navigation bar inspired by streaming catalogs.
  * Bleeds smoothly over full-width hero banners and frosts upon scrolling.
  */
-export function TopNavbar() {
+export function TopNavbar({ onOpenCommandPalette }: TopNavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const theme = usePreferencesStore((state) => state.theme);
   const cycleTheme = usePreferencesStore((state) => state.cycleTheme);
@@ -101,22 +105,18 @@ export function TopNavbar() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <NavLink
-            to="/descubrir"
-            aria-label="Buscar en catálogo"
-            title="Buscar en catálogo"
-            className={({ isActive }) =>
-              cn(
-                'inline-flex size-10 items-center justify-center rounded-xl transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-                isActive
-                  ? 'bg-accent-soft text-accent'
-                  : 'text-ink-secondary hover:bg-muted-surface/70 hover:text-ink',
-              )
-            }
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Buscar rápido (Ctrl+K)"
+            title="Buscar rápido (Ctrl+K)"
+            className="inline-flex h-10 items-center gap-2 rounded-xl px-2.5 text-ink-secondary hover:bg-muted-surface/70 hover:text-ink cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Search className="size-4.5" aria-hidden="true" />
-          </NavLink>
+            <kbd className="hidden rounded-md border border-line bg-elevated/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted xl:inline-flex">
+              Ctrl K
+            </kbd>
+          </button>
 
           <NavLink
             to="/biblioteca"

@@ -18,6 +18,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { EpisodeDetail, EpisodeListResult } from '@/types/episode';
 import type { MediaItem } from '@/types/media';
 import MediaDetailPage from './MediaDetailPage';
+import { buildEpisodePageBlocks, resolveEpisodeJumpTarget } from './detailHelpers';
 
 vi.mock('@/services/mediaService', async (importOriginal) => {
   const actual = await importOriginal<typeof MediaServiceModule>();
@@ -819,5 +820,132 @@ describe('MediaDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('[ES] Spoiler detail for episode 3.')).toBeInTheDocument();
     });
+  });
+
+  it('navega por bloques y salta con "Ir al ep. #" resaltando la tarjeta y limpiando el highlight tras 2.5s', async () => {
+    const anime = makeAnimeItem({ totalEpisodes: 6 });
+    getDetailMock.mockResolvedValue(anime);
+    getMergedLinksMock.mockResolvedValue(anime.streamingLinks);
+
+    const page1: EpisodeListResult = {
+      items: [1, 2, 3].map((num) => ({
+        number: num,
+        title: `Episodio ${num}`,
+        airedAt: null,
+        isFiller: false,
+        isRecap: false,
+        thumbnail: null,
+        streamUrl: null,
+        hasDetailedSynopsis: false,
+      })),
+      currentPage: 1,
+      lastPage: 2,
+      hasNextPage: true,
+      source: 'JIKAN',
+    };
+
+    const page2: EpisodeListResult = {
+      items: [4, 5, 6].map((num) => ({
+        number: num,
+        title: `Episodio ${num}`,
+        airedAt: null,
+        isFiller: false,
+        isRecap: false,
+        thumbnail: null,
+        streamUrl: null,
+        hasDetailedSynopsis: false,
+      })),
+      currentPage: 2,
+      lastPage: 2,
+      hasNextPage: false,
+      source: 'JIKAN',
+    };
+
+    getEpisodesMock.mockImplementation(async ({ page = 1 }) => (page === 2 ? page2 : page1));
+
+    renderDetail();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: 'Sousou no Frieren', level: 1 }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Episodios' }));
+
+    const blockSelect = await screen.findByLabelText('Bloque de episodios');
+    expect(blockSelect).toBeInTheDocument();
+
+    const jumpInput = screen.getByLabelText('Ir al ep. #');
+    fireEvent.change(jumpInput, { target: { value: '5' } });
+    fireEvent.submit(jumpInput.closest('form')!);
+
+    await waitFor(() => {
+      expect(screen.getByText('E5 — Episodio 5')).toBeInTheDocument();
+    });
+
+    const targetCard = document.getElementById('episode-card-5');
+    expect(targetCard).not.toBeNull();
+    expect(targetCard).toHaveAttribute('data-highlighted', 'true');
+
+    await waitFor(
+      () => {
+        expect(targetCard).not.toHaveAttribute('data-highlighted');
+      },
+      { timeout: 3500 },
+    );
+
+    // Tolerancia a episodio 0 y numeración no contigua en helpers puros
+    const nonContiguousPage1 = [0, 1, 5].map((number) => ({
+      number,
+      title: `Ep ${number}`,
+      airedAt: null,
+      isFiller: false,
+      isRecap: false,
+      thumbnail: null,
+      streamUrl: null,
+      hasDetailedSynopsis: false,
+    }));
+    const nonContiguousPage2 = [8, 12, 15].map((number) => ({
+      number,
+      title: `Ep ${number}`,
+      airedAt: null,
+      isFiller: false,
+      isRecap: false,
+      thumbnail: null,
+      streamUrl: null,
+      hasDetailedSynopsis: false,
+    }));
+    const knownPages = new Map([
+      [1, nonContiguousPage1],
+      [2, nonContiguousPage2],
+    ]);
+
+    expect(
+      resolveEpisodeJumpTarget({
+        targetEpisode: 0,
+        currentPage: 2,
+        lastPage: 2,
+        pageSize: 3,
+        currentItems: nonContiguousPage2,
+        knownPages,
+      }),
+    ).toEqual({ page: 1, exact: true });
+
+    expect(
+      resolveEpisodeJumpTarget({
+        targetEpisode: 12,
+        currentPage: 1,
+        lastPage: 2,
+        pageSize: 3,
+        currentItems: nonContiguousPage1,
+        knownPages,
+      }),
+    ).toEqual({ page: 2, exact: true });
+
+    expect(buildEpisodePageBlocks(2, 3, 0, 6, knownPages).map((b) => b.label)).toEqual([
+      '0–5',
+      '8–15',
+    ]);
   });
 });

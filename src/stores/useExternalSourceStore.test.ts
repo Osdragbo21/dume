@@ -160,4 +160,22 @@ describe('useExternalSourceStore & externalSourcePresets', () => {
       'ANIME:1': { provider: 'animeflv', language: 'DUB' },
     });
   });
+
+  it('mantiene embedSandboxEnabled en false por defecto, lo persiste en localStorage y lo reinicia', () => {
+    const store = useExternalSourceStore.getState();
+    expect(store.embedSandboxEnabled).toBe(false);
+
+    store.setEmbedSandboxEnabled(true);
+    expect(useExternalSourceStore.getState().embedSandboxEnabled).toBe(true);
+
+    const persistedRaw = window.localStorage.getItem(EXTERNAL_SOURCE_STORAGE_KEY);
+    expect(persistedRaw).not.toBeNull();
+    const persistedJson = JSON.parse(persistedRaw!) as {
+      state: { embedSandboxEnabled?: boolean };
+    };
+    expect(persistedJson.state.embedSandboxEnabled).toBe(true);
+
+    resetExternalSourceStore();
+    expect(useExternalSourceStore.getState().embedSandboxEnabled).toBe(false);
+  });
 });

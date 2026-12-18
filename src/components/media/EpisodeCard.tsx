@@ -25,6 +25,9 @@ export interface EpisodeCardProps {
   onToggleExpand?: () => void;
   onMarkWatched?: (episodeNumber: number) => void;
   onPlayEpisode?: (episodeNumber: number) => void;
+  id?: string;
+  highlighted?: boolean;
+  tabIndex?: number;
   className?: string;
 }
 
@@ -51,6 +54,9 @@ export function EpisodeCard({
   onToggleExpand,
   onMarkWatched,
   onPlayEpisode,
+  id,
+  highlighted = false,
+  tabIndex,
   className,
 }: EpisodeCardProps) {
   const [spoilerRevealed, setSpoilerRevealed] = useState(false);
@@ -62,8 +68,13 @@ export function EpisodeCard({
 
   return (
     <article
+      id={id}
+      tabIndex={tabIndex}
+      data-episode-number={number}
+      data-highlighted={highlighted ? 'true' : undefined}
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-accent/45 hover:shadow-elevated',
+        'group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-[border-color,box-shadow] duration-200 hover:border-accent/45 hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        highlighted && 'border-accent ring-2 ring-accent/70 shadow-elevated',
         className,
       )}
     >

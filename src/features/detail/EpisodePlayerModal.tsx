@@ -26,11 +26,13 @@ import { ExternalMatchPicker } from './ExternalMatchPicker';
 import { ExternalVideoSurface } from './ExternalVideoSurface';
 import {
   buildSourceSelectionKey,
+  computeEpisodeBounds,
   computeEpisodeNeighbors,
   describeExternalPlayerError,
   resolveCloudFallbackProvider,
   resolveEffectiveLanguageAndSources,
   resolveInitialPlayerProvider,
+  resolveNextAlternateProvider,
   shouldOfferCloudFallback,
 } from './externalPlayerHelpers';
 
@@ -63,10 +65,12 @@ function EpisodePlayerDialog({
   const availableProviders = useExternalSourceStore((state) => state.availableProviders);
   const slugOverrides = useExternalSourceStore((state) => state.slugOverrides);
   const savedMediaPref = useExternalSourceStore((state) => state.mediaPlaybackPrefs[media.key]);
+  const embedSandboxEnabled = useExternalSourceStore((state) => state.embedSandboxEnabled);
   const setMode = useExternalSourceStore((state) => state.setMode);
   const setSlugOverride = useExternalSourceStore((state) => state.setSlugOverride);
   const clearSlugOverride = useExternalSourceStore((state) => state.clearSlugOverride);
   const setMediaPlaybackPref = useExternalSourceStore((state) => state.setMediaPlaybackPref);
+  const setEmbedSandboxEnabled = useExternalSourceStore((state) => state.setEmbedSandboxEnabled);
 
   const [activeEpisode, setActiveEpisode] = useState(initialEpisode);
   const [activeProvider, setActiveProvider] = useState(() =>
@@ -164,8 +168,24 @@ function EpisodePlayerDialog({
 
   const activeSourceKey = activeSource ? buildSourceSelectionKey(activeSource) : null;
   const alternateProvider = useMemo(
-    () => availableProviders.find((provider) => provider.id !== activeProvider) ?? null,
-    [availableProviders, activeProvider],
+    () =>
+      resolveNextAlternateProvider({
+        activeProvider,
+        availableProviders,
+        mode,
+      }),
+    [activeProvider, availableProviders, mode],
+  );
+
+  const episodeBounds = useMemo(
+    () =>
+      computeEpisodeBounds(
+        activeEpisode,
+        episodesQuery.data?.episodes ?? [],
+        fallbackEpisodes,
+        media.totalEpisodes,
+      ),
+    [activeEpisode, episodesQuery.data?.episodes, fallbackEpisodes, media.totalEpisodes],
   );
 
   const { prevEpisode, nextEpisode } = useMemo(
@@ -192,6 +212,12 @@ function EpisodePlayerDialog({
     },
     [media.key, setMediaPlaybackPref],
   );
+
+  const handleTryAlternateProvider = useCallback((providerId: string) => {
+    setActiveProvider(providerId);
+    setServerSelection(null);
+    setCustomQuery(null);
+  }, []);
 
   const handleSelectLanguage = useCallback(
     (language: ExternalSourceLanguage) => {
@@ -220,10 +246,10 @@ function EpisodePlayerDialog({
     if (!setMode('cloud')) {
       return;
     }
-    setActiveProvider((prev) => resolveCloudFallbackProvider(prev));
+    setActiveProvider((prev) => resolveCloudFallbackProvider(prev, availableProviders));
     setServerSelection(null);
     setCustomQuery(null);
-  }, [setMode]);
+  }, [availableProviders, setMode]);
 
   return (
     <m.div
@@ -298,13 +324,14 @@ function EpisodePlayerDialog({
               >
                 Cambiar a Modo Nube
               </Button>
-            ) : alternateProvider ? (
+            ) : null}
+            {alternateProvider ? (
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => handleSelectProvider(alternateProvider.id)}
+                onClick={() => handleTryAlternateProvider(alternateProvider.id)}
               >
-                Cambiar a {alternateProvider.name}
+                Probar en {alternateProvider.name}
               </Button>
             ) : null}
           </div>
@@ -316,20 +343,36 @@ function EpisodePlayerDialog({
           description="Puedes buscar manualmente la serie en este proveedor o cambiar a otro proveedor."
           actionLabel="Buscar serie manualmente"
           onAction={() => setIsMatchPickerOpen(true)}
+          extra={
+            alternateProvider ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => handleTryAlternateProvider(alternateProvider.id)}
+              >
+                Probar en {alternateProvider.name}
+              </Button>
+            ) : undefined
+          }
         />
       ) : activeSource ? (
         <ExternalVideoSurface
           source={activeSource}
           title={`${seriesTitle} — Episodio ${activeEpisode}`}
+          embedSandboxEnabled={embedSandboxEnabled}
         />
       ) : (
         <EmptyState
           icon={<Tv className="size-6" aria-hidden="true" />}
-          title="Sin fuentes disponibles para este episodio"
+          title={
+            episodesQuery.isSuccess && episodesQuery.data.episodes.length === 0
+              ? 'Sin episodios disponibles en este proveedor'
+              : 'Sin fuentes disponibles para este episodio'
+          }
           description="Prueba cambiar al otro proveedor o seleccionar otra coincidencia."
-          actionLabel={alternateProvider ? `Probar ${alternateProvider.name}` : undefined}
+          actionLabel={alternateProvider ? `Probar en ${alternateProvider.name}` : undefined}
           onAction={
-            alternateProvider ? () => handleSelectProvider(alternateProvider.id) : undefined
+            alternateProvider ? () => handleTryAlternateProvider(alternateProvider.id) : undefined
           }
         />
       )}
@@ -364,10 +407,14 @@ function EpisodePlayerDialog({
         onSelectLanguage={handleSelectLanguage}
         filteredSources={filteredSources}
         activeSourceKey={activeSourceKey}
+        activeSourceKind={activeSource?.kind ?? null}
         onSelectSourceKey={(key) => setServerSelection({ scope: selectionScope, key })}
+        embedSandboxEnabled={embedSandboxEnabled}
+        onToggleEmbedSandbox={() => setEmbedSandboxEnabled(!embedSandboxEnabled)}
         activeEpisode={activeEpisode}
         prevEpisode={prevEpisode}
         nextEpisode={nextEpisode}
+        episodeBounds={episodeBounds}
         onSelectEpisode={(nextEp) => {
           setActiveEpisode(nextEp);
           setServerSelection(null);

@@ -1,12 +1,18 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Link2 } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Link2, Shield, ShieldCheck } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import type {
   ExternalProviderInfo,
+  ExternalSourceKind,
   ExternalSourceLanguage,
   ExternalVideoSource,
 } from '@/types/externalSource';
-import { buildSourceSelectionKey } from './externalPlayerHelpers';
+import {
+  type EpisodeBounds,
+  buildSourceSelectionKey,
+  resolveJumpEpisodeNumber,
+} from './externalPlayerHelpers';
 
 export interface EpisodePlayerToolbarProps {
   providers: readonly ExternalProviderInfo[];
@@ -17,10 +23,14 @@ export interface EpisodePlayerToolbarProps {
   onSelectLanguage: (language: ExternalSourceLanguage) => void;
   filteredSources: readonly ExternalVideoSource[];
   activeSourceKey: string | null;
+  activeSourceKind: ExternalSourceKind | null;
   onSelectSourceKey: (key: string) => void;
+  embedSandboxEnabled: boolean;
+  onToggleEmbedSandbox: () => void;
   activeEpisode: number;
   prevEpisode: number | null;
   nextEpisode: number | null;
+  episodeBounds: EpisodeBounds;
   onSelectEpisode: (episodeNumber: number) => void;
   isWatched: boolean;
   onMarkWatched: (episodeNumber: number) => void;
@@ -38,10 +48,14 @@ export function EpisodePlayerToolbar({
   onSelectLanguage,
   filteredSources,
   activeSourceKey,
+  activeSourceKind,
   onSelectSourceKey,
+  embedSandboxEnabled,
+  onToggleEmbedSandbox,
   activeEpisode,
   prevEpisode,
   nextEpisode,
+  episodeBounds,
   onSelectEpisode,
   isWatched,
   onMarkWatched,
@@ -49,6 +63,22 @@ export function EpisodePlayerToolbar({
   onToggleMatchPicker,
   linkedTitle,
 }: EpisodePlayerToolbarProps) {
+  const [episodeJumpInput, setEpisodeJumpInput] = useState('');
+
+  const canJumpEpisode =
+    episodeBounds.numbers.length > 1 ||
+    episodeBounds.max === null ||
+    episodeBounds.max > episodeBounds.min;
+
+  const handleEpisodeJumpSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsed = Number.parseInt(episodeJumpInput.trim(), 10);
+    const resolved = resolveJumpEpisodeNumber(parsed, episodeBounds);
+    if (resolved !== null) {
+      onSelectEpisode(resolved);
+      setEpisodeJumpInput('');
+    }
+  };
   return (
     <div className="space-y-3 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -145,6 +175,34 @@ export function EpisodePlayerToolbar({
               );
             })}
           </div>
+
+          {activeSourceKind === 'embed' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={embedSandboxEnabled}
+                onClick={onToggleEmbedSandbox}
+                className={cn(
+                  'inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                  embedSandboxEnabled
+                    ? 'border-jade bg-jade-soft text-jade'
+                    : 'border-line bg-elevated text-ink-secondary hover:border-line-strong hover:text-ink',
+                )}
+              >
+                {embedSandboxEnabled ? (
+                  <ShieldCheck className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Shield className="size-3.5" aria-hidden="true" />
+                )}
+                <span>Anti-popups</span>
+              </button>
+              {embedSandboxEnabled ? (
+                <span className="text-[11px] text-ink-muted">
+                  Si el servidor no carga, desactiva Anti-popups
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -174,6 +232,27 @@ export function EpisodePlayerToolbar({
           >
             Siguiente
           </Button>
+          {canJumpEpisode ? (
+            <form
+              onSubmit={handleEpisodeJumpSubmit}
+              className="inline-flex items-center gap-1 rounded-xl border border-line bg-elevated p-0.5"
+            >
+              <input
+                type="number"
+                inputMode="numeric"
+                min={episodeBounds.min}
+                max={episodeBounds.max ?? undefined}
+                value={episodeJumpInput}
+                onChange={(event) => setEpisodeJumpInput(event.target.value)}
+                aria-label="Ir al ep. #"
+                placeholder="Ir al ep. #"
+                className="h-8 w-22 rounded-lg bg-transparent px-2 text-xs text-ink placeholder:text-ink-muted focus:outline-none tabular-nums"
+              />
+              <Button type="submit" size="sm" variant="ghost" className="min-h-8 px-2.5">
+                Ir
+              </Button>
+            </form>
+          ) : null}
           <Button
             size="sm"
             variant={isWatched ? 'secondary' : 'primary'}

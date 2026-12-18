@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { EpisodeSummary } from '@/types/episode';
 import type {
   MediaCategory,
   MediaItem,
@@ -180,4 +181,104 @@ export function formatNewsDate(isoDate: string): string {
     month: 'short',
     year: 'numeric',
   }).format(new Date(timestamp));
+}
+
+export interface EpisodePageBlock {
+  page: number;
+  start: number;
+  end: number;
+  label: string;
+}
+
+export function buildEpisodePageBlocks(
+  lastPage: number,
+  pageSize: number,
+  firstEpisodeNumber: number,
+  totalEpisodes: number | null,
+  knownPages?: ReadonlyMap<number, readonly EpisodeSummary[]>,
+): EpisodePageBlock[] {
+  const safeLastPage = Math.max(1, lastPage);
+  const safePageSize = Math.max(1, pageSize);
+  const safeFirst =
+    Number.isInteger(firstEpisodeNumber) && firstEpisodeNumber >= 0 ? firstEpisodeNumber : 1;
+  const maxByTotal =
+    totalEpisodes !== null && Number.isInteger(totalEpisodes) && totalEpisodes > 0
+      ? safeFirst === 0
+        ? totalEpisodes - 1
+        : totalEpisodes
+      : null;
+
+  const blocks: EpisodePageBlock[] = [];
+  for (let page = 1; page <= safeLastPage; page += 1) {
+    const cached = knownPages?.get(page);
+    if (cached && cached.length > 0) {
+      const start = cached[0]!.number;
+      const end = cached[cached.length - 1]!.number;
+      blocks.push({
+        page,
+        start,
+        end,
+        label: start === end ? `Ep. ${start}` : `${start}–${end}`,
+      });
+      continue;
+    }
+
+    const start = safeFirst + (page - 1) * safePageSize;
+    let end = start + safePageSize - 1;
+    if (page === safeLastPage && maxByTotal !== null && maxByTotal >= start) {
+      end = Math.min(end, maxByTotal);
+    }
+
+    blocks.push({
+      page,
+      start,
+      end,
+      label: start === end ? `Ep. ${start}` : `${start}–${end}`,
+    });
+  }
+
+  return blocks;
+}
+
+export function resolveEpisodeJumpTarget({
+  targetEpisode,
+  currentPage,
+  lastPage,
+  pageSize,
+  currentItems,
+  knownPages,
+}: {
+  targetEpisode: number;
+  currentPage: number;
+  lastPage: number;
+  pageSize: number;
+  currentItems: readonly EpisodeSummary[];
+  knownPages?: ReadonlyMap<number, readonly EpisodeSummary[]>;
+}): { page: number; exact: boolean } {
+  if (currentItems.some((ep) => ep.number === targetEpisode)) {
+    return { page: currentPage, exact: true };
+  }
+
+  if (knownPages) {
+    for (const [pageNumber, items] of knownPages.entries()) {
+      if (items.some((ep) => ep.number === targetEpisode)) {
+        return { page: pageNumber, exact: true };
+      }
+    }
+  }
+
+  const safeLastPage = Math.max(1, lastPage);
+  const safePageSize = Math.max(1, pageSize);
+  const pageOneItems = knownPages?.get(1);
+  const startBase =
+    pageOneItems && pageOneItems.length > 0
+      ? pageOneItems[0]!.number
+      : currentItems.length > 0
+        ? Math.max(0, currentItems[0]!.number - (currentPage - 1) * safePageSize)
+        : 1;
+
+  const estimatedIndex = Math.max(0, targetEpisode - startBase);
+  const page = Math.min(safeLastPage, Math.max(1, Math.floor(estimatedIndex / safePageSize) + 1));
+
+  return { page, exact: false };
 }

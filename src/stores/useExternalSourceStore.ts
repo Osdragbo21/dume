@@ -117,12 +117,14 @@ export interface ExternalSourceState {
   availableProviders: ExternalProviderInfo[];
   slugOverrides: Record<string, string>;
   mediaPlaybackPrefs: Record<string, ExternalMediaPlaybackPref>;
+  embedSandboxEnabled: boolean;
   setMode: (mode: ExternalSourceMode) => boolean;
   setPreferredProvider: (provider: string) => void;
   setAvailableProviders: (providers: ExternalProviderInfo[]) => void;
   setSlugOverride: (mediaKey: string, provider: string, slug: string) => void;
   clearSlugOverride: (mediaKey: string, provider: string) => void;
   setMediaPlaybackPref: (mediaKey: string, pref: ExternalMediaPlaybackPref) => void;
+  setEmbedSandboxEnabled: (enabled: boolean) => void;
   disconnect: () => void;
 }
 
@@ -133,6 +135,7 @@ const DEFAULT_STATE = {
   availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
   slugOverrides: {} as Record<string, string>,
   mediaPlaybackPrefs: {} as Record<string, ExternalMediaPlaybackPref>,
+  embedSandboxEnabled: false,
 };
 
 export const useExternalSourceStore = create<ExternalSourceState>()(
@@ -227,6 +230,9 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
           };
         });
       },
+      setEmbedSandboxEnabled: (enabled) => {
+        set({ embedSandboxEnabled: Boolean(enabled) });
+      },
       disconnect: () => {
         set({
           mode: 'off',
@@ -243,6 +249,7 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
         availableProviders: state.availableProviders,
         slugOverrides: state.slugOverrides,
         mediaPlaybackPrefs: state.mediaPlaybackPrefs,
+        embedSandboxEnabled: state.embedSandboxEnabled,
       }),
       merge: (persistedState, currentState) => {
         const { mode, baseUrl } = resolveHydratedMode(persistedState);
@@ -266,6 +273,10 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
               ? persisted.slugOverrides
               : currentState.slugOverrides,
           mediaPlaybackPrefs: sanitizeMediaPlaybackPrefs(persisted.mediaPlaybackPrefs),
+          embedSandboxEnabled:
+            typeof persisted.embedSandboxEnabled === 'boolean'
+              ? persisted.embedSandboxEnabled
+              : currentState.embedSandboxEnabled,
           mode,
           baseUrl,
         };
@@ -282,6 +293,7 @@ export function resetExternalSourceStore(): void {
     availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
     slugOverrides: {},
     mediaPlaybackPrefs: {},
+    embedSandboxEnabled: false,
   });
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(EXTERNAL_SOURCE_STORAGE_KEY);

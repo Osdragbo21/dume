@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, Suspense, lazy, useEffect, useState } from 'react';
 import { m } from 'framer-motion';
 import { Outlet, useLocation } from 'react-router';
 import { cn } from '@/lib/cn';
@@ -6,6 +6,19 @@ import { pageTransition } from '@/lib/motion';
 import { AppStatusBanner } from './AppStatusBanner';
 import { MobileBottomNav, MobileHeader } from './MobileBottomNav';
 import { TopNavbar } from './TopNavbar';
+
+const CommandPaletteModal = lazy(() => import('./CommandPaletteModal'));
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  return target.isContentEditable || Boolean(target.closest('[contenteditable="true"]'));
+}
 
 /**
  * Standard inner container for pages without a full-bleed hero banner.
@@ -29,6 +42,27 @@ export function PageContainer({
 
 export function AppShell() {
   const location = useLocation();
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') {
+        return;
+      }
+
+      if (!isCommandPaletteOpen && isEditableElement(event.target)) {
+        return;
+      }
+
+      event.preventDefault();
+      setIsCommandPaletteOpen((prev) => !prev);
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown);
+    };
+  }, [isCommandPaletteOpen]);
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-canvas text-ink">
@@ -39,7 +73,7 @@ export function AppShell() {
         Saltar al contenido principal
       </a>
 
-      <TopNavbar />
+      <TopNavbar onOpenCommandPalette={() => setIsCommandPaletteOpen(true)} />
       <MobileHeader />
 
       <main id="main-content" tabIndex={-1} className="flex-1 pb-24 focus:outline-none lg:pb-14">
@@ -47,6 +81,15 @@ export function AppShell() {
           <Outlet />
         </m.div>
       </main>
+
+      {isCommandPaletteOpen ? (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       <AppStatusBanner />
       <MobileBottomNav />
