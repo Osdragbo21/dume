@@ -1,3 +1,4 @@
+import type { MediaSeason } from '@/types/media';
 import type { AiringScheduleItem } from '@/types/schedule';
 
 export type WeekdayKey = 'MON' | 'TUE' | 'WED' | 'THU' | 'FRI' | 'SAT' | 'SUN';
@@ -194,4 +195,46 @@ export function groupScheduleByLocalWeekday(
   }
 
   return grouped;
+}
+
+export interface NextAnimeSeasonInfo {
+  season: MediaSeason;
+  year: number;
+  label: string;
+}
+
+/**
+ * Computes the upcoming anime season relative to `now` (Winter: Jan-Mar, Spring: Apr-Jun,
+ * Summer: Jul-Sep, Fall: Oct-Dec).
+ */
+export function getNextAnimeSeason(now = new Date()): NextAnimeSeasonInfo {
+  const month = now.getMonth();
+  const year = now.getFullYear();
+
+  if (month <= 2) {
+    return {
+      season: 'SPRING',
+      year,
+      label: `Primavera ${year}`,
+    };
+  }
+  if (month <= 5) {
+    return {
+      season: 'SUMMER',
+      year,
+      label: `Verano ${year}`,
+    };
+  }
+  if (month <= 8) {
+    return {
+      season: 'FALL',
+      year,
+      label: `Otoño ${year}`,
+    };
+  }
+  return {
+    season: 'WINTER',
+    year: year + 1,
+    label: `Invierno ${year + 1}`,
+  };
 }

@@ -8,6 +8,7 @@ import {
 } from '@/lib/queryClient';
 import {
   buildInstantAniListEpisodeList,
+  getAnimeThemes,
   getEpisodeDetail,
   getMediaDetail,
   getMediaEpisodes,
@@ -17,7 +18,7 @@ import {
   mergeJikanEpisodesWithAniListBase,
 } from '@/services/mediaService';
 import type { EpisodeDetail, EpisodeListResult, EpisodeSummary } from '@/types/episode';
-import type { MediaItem, MediaReleaseStatus, StreamingLink } from '@/types/media';
+import type { MediaItem, MediaReleaseStatus, MediaThemes, StreamingLink } from '@/types/media';
 import type { NewsItem } from '@/types/news';
 
 export function useMediaDetail(anilistId: number | null) {
@@ -215,6 +216,24 @@ export function useMediaNews({ media, title, enabled }: UseMediaNewsOptions) {
         },
         signal,
       );
+    },
+  });
+}
+
+export function useAnimeThemes(malId: number | null, enabled: boolean) {
+  const isValidMal = malId !== null && Number.isInteger(malId) && malId > 0;
+  const canLoad = Boolean(enabled && isValidMal);
+
+  return useQuery<MediaThemes>({
+    queryKey: mediaQueryKeys.themes(isValidMal ? malId : 0),
+    enabled: canLoad,
+    retry: false,
+    staleTime: STALE_TIMES.THEMES,
+    queryFn: ({ signal }) => {
+      if (!canLoad || !isValidMal) {
+        return Promise.resolve({ openings: [], endings: [] });
+      }
+      return getAnimeThemes(malId, signal);
     },
   });
 }

@@ -1,8 +1,16 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { filterFamilyFriendlyItems, getFamilyFriendlyGenreNotIn } from '@/lib/contentFilter';
 import { STALE_TIMES, mediaQueryKeys } from '@/lib/queryClient';
-import { getTrendingMedia, searchMedia } from '@/services/mediaService';
-import type { MediaCategory, MediaReleaseStatus, MediaSort, MediaSummary } from '@/types/media';
+import { getStudioMedia, getTrendingMedia, searchMedia } from '@/services/mediaService';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
+import type {
+  MediaCategory,
+  MediaReleaseStatus,
+  MediaSort,
+  MediaSummary,
+  StudioMediaResult,
+} from '@/types/media';
 
 export const DEFAULT_DISCOVER_PER_PAGE = 20;
 
@@ -12,26 +20,55 @@ export interface DiscoverMediaFilters {
   genre?: string;
   releaseStatus?: MediaReleaseStatus;
   sort: MediaSort;
+  studioId?: number | null;
   perPage?: number;
+}
+
+function isStudioResult(page: unknown): page is StudioMediaResult {
+  return typeof page === 'object' && page !== null && 'studio' in page;
 }
 
 export function useDiscoverMedia(filters: DiscoverMediaFilters) {
   const normalizedSearch = filters.search?.trim() || undefined;
   const normalizedGenre = filters.genre?.trim() || undefined;
   const perPage = filters.perPage ?? DEFAULT_DISCOVER_PER_PAGE;
+  const studioId =
+    typeof filters.studioId === 'number' &&
+    Number.isInteger(filters.studioId) &&
+    filters.studioId > 0
+      ? filters.studioId
+      : null;
+
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
+  const genreNotIn = getFamilyFriendlyGenreNotIn(familyFriendly);
 
   const query = useInfiniteQuery({
-    queryKey: mediaQueryKeys.discover({
-      search: normalizedSearch,
-      category: filters.category,
-      genre: normalizedGenre,
-      releaseStatus: filters.releaseStatus,
-      sort: [filters.sort],
-      perPage,
-    }),
+    queryKey:
+      studioId !== null
+        ? mediaQueryKeys.studio(studioId, familyFriendly)
+        : mediaQueryKeys.discover({
+            search: normalizedSearch,
+            category: filters.category,
+            genre: normalizedGenre,
+            genreNotIn,
+            releaseStatus: filters.releaseStatus,
+            sort: [filters.sort],
+            perPage,
+          }),
     initialPageParam: 1,
     staleTime: STALE_TIMES.SEARCH,
     queryFn: ({ pageParam, signal }) => {
+      if (studioId !== null) {
+        return getStudioMedia(
+          {
+            studioId,
+            page: pageParam,
+            perPage,
+          },
+          signal,
+        );
+      }
+
       const isPureTrending =
         !normalizedSearch &&
         !normalizedGenre &&
@@ -42,6 +79,7 @@ export function useDiscoverMedia(filters: DiscoverMediaFilters) {
         return getTrendingMedia(
           {
             category: filters.category,
+            genreNotIn,
             page: pageParam,
             perPage,
           },
@@ -54,6 +92,7 @@ export function useDiscoverMedia(filters: DiscoverMediaFilters) {
           search: normalizedSearch,
           category: filters.category,
           genre: normalizedGenre,
+          genreNotIn,
           releaseStatus: filters.releaseStatus,
           sort: [filters.sort],
           page: pageParam,
@@ -80,14 +119,17 @@ export function useDiscoverMedia(filters: DiscoverMediaFilters) {
       }
     }
 
-    return flattened;
-  }, [query.data]);
+    return filterFamilyFriendlyItems(flattened, familyFriendly);
+  }, [query.data, familyFriendly]);
 
-  const totalCount = query.data?.pages[0]?.pageInfo.total ?? 0;
+  const firstPage = query.data?.pages[0];
+  const studioName = isStudioResult(firstPage) ? (firstPage.studio?.name ?? null) : null;
+  const totalCount = firstPage?.pageInfo.total ?? 0;
 
   return {
     items,
     totalCount,
+    studioName,
     hasNextPage: query.hasNextPage,
     isLoading: query.isLoading,
     isFetching: query.isFetching,

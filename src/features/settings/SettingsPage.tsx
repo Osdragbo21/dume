@@ -1,4 +1,14 @@
-import { Check, EyeOff, Languages, LayoutGrid, List, Monitor, Moon, Sun } from 'lucide-react';
+import {
+  Check,
+  EyeOff,
+  Languages,
+  LayoutGrid,
+  List,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
 import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge, CategoryBadge } from '@/components/ui/Badge';
@@ -62,6 +72,8 @@ export default function SettingsPage() {
   const setDefaultLibraryView = usePreferencesStore((state) => state.setDefaultLibraryView);
   const autoTranslateSynopsis = usePreferencesStore((state) => state.autoTranslateSynopsis);
   const setAutoTranslateSynopsis = usePreferencesStore((state) => state.setAutoTranslateSynopsis);
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
+  const setFamilyFriendly = usePreferencesStore((state) => state.setFamilyFriendly);
 
   return (
     <PageContainer className="space-y-8">
@@ -184,6 +196,27 @@ export default function SettingsPage() {
             onClick={() => setAutoTranslateSynopsis(!autoTranslateSynopsis)}
           >
             {autoTranslateSynopsis ? 'Activada' : 'Desactivada'}
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-3 border-b border-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-jade" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-medium text-ink">Modo Family Friendly</p>
+              <p className="text-xs text-ink-secondary">
+                Oculta obras etiquetadas como Ecchi o Hentai y contenido adulto en búsquedas,
+                Inicio, Próxima Temporada, recomendaciones y búsqueda rápida.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant={familyFriendly ? 'primary' : 'secondary'}
+            aria-pressed={familyFriendly}
+            onClick={() => setFamilyFriendly(!familyFriendly)}
+          >
+            {familyFriendly ? 'Activado' : 'Desactivado'}
           </Button>
         </div>
 

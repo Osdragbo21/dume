@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import { PosterCard } from '@/components/media/PosterCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QuickAddControl } from '@/features/discover/QuickAddControl';
+import { isFamilyFriendlyMedia } from '@/lib/contentFilter';
 import { formatCountLabel, getMediaDetailPath, getPreferredTitle } from '@/lib/media';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { TitleLanguage, TrackStatus } from '@/types/library';
 import type { MediaItem, MediaSummary } from '@/types/media';
 import { formatRelationType } from './detailHelpers';
@@ -27,6 +29,8 @@ export function MediaRelationsRecsTab({
   titleLanguage,
   onQuickAdd,
 }: MediaRelationsRecsTabProps) {
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
+
   const relations = useMemo(() => {
     const raw = media.relations ?? [];
     const seen = new Set<string>();
@@ -35,10 +39,13 @@ export function MediaRelationsRecsTab({
       if (rel.media.key === media.key || seen.has(compositeKey)) {
         return false;
       }
+      if (familyFriendly && !isFamilyFriendlyMedia(rel.media)) {
+        return false;
+      }
       seen.add(compositeKey);
       return true;
     });
-  }, [media.key, media.relations]);
+  }, [media.key, media.relations, familyFriendly]);
 
   const recommendations = useMemo(() => {
     const raw = media.recommendations ?? [];
@@ -47,10 +54,13 @@ export function MediaRelationsRecsTab({
       if (rec.key === media.key || seen.has(rec.key)) {
         return false;
       }
+      if (familyFriendly && !isFamilyFriendlyMedia(rec)) {
+        return false;
+      }
       seen.add(rec.key);
       return true;
     });
-  }, [media.key, media.recommendations]);
+  }, [media.key, media.recommendations, familyFriendly]);
 
   if (relations.length === 0 && recommendations.length === 0) {
     return (

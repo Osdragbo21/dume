@@ -52,9 +52,16 @@ export default function DiscoverPage() {
     const normalized = debouncedSearch.trim();
     if (normalized !== urlState.q) {
       lastSyncedQueryRef.current = normalized;
-      setSearchParams(buildDiscoverSearchParams({ ...urlState, q: normalized }), {
-        replace: true,
-      });
+      setSearchParams(
+        buildDiscoverSearchParams({
+          ...urlState,
+          q: normalized,
+          ...(normalized ? { studioId: null, studioName: '' } : {}),
+        }),
+        {
+          replace: true,
+        },
+      );
     }
   }, [debouncedSearch, searchInput, urlState, setSearchParams]);
 
@@ -82,6 +89,7 @@ export default function DiscoverPage() {
   const {
     items,
     totalCount,
+    studioName: resolvedStudioName,
     hasNextPage,
     isLoading,
     isError,
@@ -95,6 +103,7 @@ export default function DiscoverPage() {
     genre: urlState.genre || undefined,
     releaseStatus: urlState.status || undefined,
     sort: urlState.sort,
+    studioId: urlState.studioId,
   });
 
   const handleQuickAdd = useCallback(
@@ -147,13 +156,19 @@ export default function DiscoverPage() {
       <DiscoverToolbar
         urlState={urlState}
         searchInput={searchInput}
+        resolvedStudioName={resolvedStudioName}
         hasActiveFilters={activeFilters}
         onSearchInputChange={setSearchInput}
-        onCategoryChange={(category: DiscoverCategoryFilter) => updateUrlState({ category })}
-        onGenreChange={(genre: string) => updateUrlState({ genre })}
-        onStatusChange={(status: MediaReleaseStatus | '') => updateUrlState({ status })}
-        onSortChange={(sort: MediaSort) => updateUrlState({ sort })}
+        onCategoryChange={(category: DiscoverCategoryFilter) =>
+          updateUrlState({ category, studioId: null, studioName: '' })
+        }
+        onGenreChange={(genre: string) => updateUrlState({ genre, studioId: null, studioName: '' })}
+        onStatusChange={(status: MediaReleaseStatus | '') =>
+          updateUrlState({ status, studioId: null, studioName: '' })
+        }
+        onSortChange={(sort: MediaSort) => updateUrlState({ sort, studioId: null, studioName: '' })}
         onViewChange={(view: DiscoverViewMode) => updateUrlState({ view }, true)}
+        onClearStudio={() => updateUrlState({ studioId: null, studioName: '' })}
         onClearFilters={handleClearFilters}
       />
 

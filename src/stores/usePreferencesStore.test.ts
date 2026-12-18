@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  PREFERENCES_STORAGE_KEY,
-  resolveIsDark,
-  usePreferencesStore,
-} from './usePreferencesStore';
+import { PREFERENCES_STORAGE_KEY, resolveIsDark, usePreferencesStore } from './usePreferencesStore';
 
 describe('usePreferencesStore', () => {
   beforeEach(() => {
@@ -15,6 +11,8 @@ describe('usePreferencesStore', () => {
       titleLanguage: 'romaji',
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
+      autoTranslateSynopsis: false,
+      familyFriendly: false,
     });
   });
 
@@ -54,5 +52,17 @@ describe('usePreferencesStore', () => {
 
     usePreferencesStore.getState().cycleTheme();
     expect(usePreferencesStore.getState().theme).toBe('dark');
+  });
+
+  it('defaults familyFriendly to false and toggles it cleanly', () => {
+    expect(usePreferencesStore.getState().familyFriendly).toBe(false);
+
+    usePreferencesStore.getState().setFamilyFriendly(true);
+    expect(usePreferencesStore.getState().familyFriendly).toBe(true);
+
+    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    expect(raw).not.toBeNull();
+    const parsed = JSON.parse(raw as string) as { state?: { familyFriendly?: boolean } };
+    expect(parsed.state?.familyFriendly).toBe(true);
   });
 });

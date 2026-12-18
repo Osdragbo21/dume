@@ -22,6 +22,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
     ...actual,
     getTrendingMedia: vi.fn(),
     searchMedia: vi.fn(),
+    getStudioMedia: vi.fn(),
     getMediaEpisodes: vi.fn(),
     getMediaNews: vi.fn(),
   };
@@ -117,6 +118,7 @@ function renderDiscover(initialEntry = '/descubrir') {
 describe('DiscoverPage', () => {
   const getTrendingMock = vi.mocked(mediaService.getTrendingMedia);
   const searchMediaMock = vi.mocked(mediaService.searchMedia);
+  const getStudioMediaMock = vi.mocked(mediaService.getStudioMedia);
 
   beforeEach(() => {
     configureLibraryRepository(new LocalLibraryRepository(async () => null));
@@ -347,5 +349,49 @@ describe('DiscoverPage', () => {
       expect(screen.getByText('Dungeon Meshi')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
+  });
+
+  it('soporta filtro por estudio en URL, chip removible y filtro Family Friendly', async () => {
+    usePreferencesStore.setState({ familyFriendly: true });
+
+    getStudioMediaMock.mockResolvedValue({
+      studio: { id: 11, name: 'Madhouse' },
+      items: [
+        makeSummary({ anilistId: 154587, genres: ['Adventure', 'Fantasy'] }),
+        makeSummary({
+          anilistId: 99999,
+          genres: ['Comedy', 'Ecchi'],
+          titles: { romaji: 'Ecchi Filtered Title', english: null, native: null },
+        }),
+      ],
+      pageInfo: { total: 2, currentPage: 1, lastPage: 1, hasNextPage: false, perPage: 20 },
+    });
+    getTrendingMock.mockResolvedValue(makePage([makeSummary({ anilistId: 500 })]));
+
+    renderDiscover('/descubrir?studioId=11&studioName=Madhouse');
+
+    await waitFor(() => {
+      expect(getStudioMediaMock).toHaveBeenCalledWith(
+        { studioId: 11, page: 1, perPage: 20 },
+        expect.anything(),
+      );
+      expect(screen.getByText('Estudio: Madhouse')).toBeInTheDocument();
+      expect(screen.getByText('Sousou no Frieren')).toBeInTheDocument();
+    });
+
+    // El filtro defensivo en cliente oculta Ecchi en resultados del estudio
+    expect(screen.queryByText('Ecchi Filtered Title')).not.toBeInTheDocument();
+
+    // Quitar el chip de estudio vuelve a tendencias con genreNotIn activo
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtro de estudio' }));
+
+    await waitFor(() => {
+      expect(getTrendingMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          genreNotIn: ['Hentai', 'Ecchi'],
+        }),
+        expect.anything(),
+      );
+    });
   });
 });

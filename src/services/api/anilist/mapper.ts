@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { EpisodeSummary } from '@/types/episode';
 import type {
   MediaCategory,
+  MediaCharacter,
+  MediaCharacterRole,
   MediaFormat,
   MediaItem,
   MediaPageInfo,
@@ -9,7 +11,10 @@ import type {
   MediaReleaseStatus,
   MediaSeason,
   MediaStreamingEpisode,
+  MediaStudio,
   MediaSummary,
+  MediaTrailer,
+  MediaVoiceActor,
   StreamingLink,
 } from '@/types/media';
 import type { AiringScheduleItem, TrackedAiringStatus } from '@/types/schedule';
@@ -100,6 +105,7 @@ export const AniListMediaSummarySchema = z.object({
   title: AniListTitleSchema.nullish(),
   coverImage: AniListCoverImageSchema.nullish(),
   genres: z.array(z.string().nullable()).nullish(),
+  isAdult: z.boolean().nullish(),
   averageScore: z.number().nullish(),
   episodes: z.number().int().nullish(),
   chapters: z.number().int().nullish(),
@@ -137,6 +143,58 @@ const AniListFuzzyDateSchema = z.object({
   day: z.number().int().nullish(),
 });
 
+const AniListTrailerSchema = z.object({
+  id: z.string().nullish(),
+  site: z.string().nullish(),
+  thumbnail: z.string().nullish(),
+});
+
+const AniListStudioEdgeSchema = z.object({
+  isMain: z.boolean().nullish(),
+  node: z
+    .object({
+      id: z.number().int(),
+      name: z.string().nullish(),
+      isAnimationStudio: z.boolean().nullish(),
+    })
+    .nullish(),
+});
+
+const AniListVoiceActorSchema = z.object({
+  id: z.number().int(),
+  name: z
+    .object({
+      full: z.string().nullish(),
+    })
+    .nullish(),
+  image: z
+    .object({
+      medium: z.string().nullish(),
+    })
+    .nullish(),
+  languageV2: z.string().nullish(),
+});
+
+const AniListCharacterEdgeSchema = z.object({
+  role: z.string().nullish(),
+  node: z
+    .object({
+      id: z.number().int(),
+      name: z
+        .object({
+          full: z.string().nullish(),
+        })
+        .nullish(),
+      image: z
+        .object({
+          medium: z.string().nullish(),
+        })
+        .nullish(),
+    })
+    .nullish(),
+  voiceActors: z.array(AniListVoiceActorSchema.nullable()).nullish(),
+});
+
 export const AniListMediaDetailSchema = AniListMediaSummarySchema.extend({
   description: z.string().nullish(),
   bannerImage: z.string().nullish(),
@@ -155,6 +213,17 @@ export const AniListMediaDetailSchema = AniListMediaSummarySchema.extend({
   recommendations: z
     .object({
       nodes: z.array(AniListRecommendationNodeSchema.nullable()).nullish(),
+    })
+    .nullish(),
+  trailer: AniListTrailerSchema.nullish(),
+  studios: z
+    .object({
+      edges: z.array(AniListStudioEdgeSchema.nullable()).nullish(),
+    })
+    .nullish(),
+  characters: z
+    .object({
+      edges: z.array(AniListCharacterEdgeSchema.nullable()).nullish(),
     })
     .nullish(),
 });
@@ -347,6 +416,7 @@ function buildMediaSummaryFromParsed(parsed: RawMediaSummary): MediaSummary {
       accentColor: parsed.coverImage?.color?.trim() || null,
     },
     genres,
+    ...(parsed.isAdult !== undefined && parsed.isAdult !== null ? { isAdult: parsed.isAdult } : {}),
     averageScore: parsed.averageScore ?? null,
     totalEpisodes: parsed.episodes ?? null,
     totalChapters: parsed.chapters ?? null,
@@ -489,6 +559,190 @@ export function mapAniListMediaSummary(raw: unknown): MediaSummary {
   return buildMediaSummaryFromParsed(parsed);
 }
 
+const YOUTUBE_ID_REGEX = /^[A-Za-z0-9_-]{6,20}$/;
+
+function mapTrailer(
+  rawTrailer: z.infer<typeof AniListTrailerSchema> | null | undefined,
+): MediaTrailer | null {
+  if (!rawTrailer) {
+    return null;
+  }
+
+  const site = rawTrailer.site?.trim().toLowerCase();
+  const id = rawTrailer.id?.trim();
+  if (site !== 'youtube' || !id || !YOUTUBE_ID_REGEX.test(id)) {
+    return null;
+  }
+
+  const rawThumb = rawTrailer.thumbnail?.trim() ?? '';
+  const thumbnail = rawThumb.startsWith('https://')
+    ? rawThumb
+    : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+  return {
+    id,
+    site: 'youtube',
+    thumbnail,
+  };
+}
+
+function mapStudios(
+  rawStudios:
+    { edges?: Array<z.infer<typeof AniListStudioEdgeSchema> | null> | null } | null | undefined,
+): MediaStudio[] {
+  const edges = rawStudios?.edges;
+  if (!edges || edges.length === 0) {
+    return [];
+  }
+
+  const deduped = new Map<number, { studio: MediaStudio; order: number }>();
+
+  edges.forEach((edge, index) => {
+    const node = edge?.node;
+    if (!node || !Number.isInteger(node.id) || node.id <= 0) {
+      return;
+    }
+    const name = node.name?.trim();
+    if (!name) {
+      return;
+    }
+
+    const isMain = Boolean(edge?.isMain);
+    const isAnimationStudio = Boolean(node.isAnimationStudio);
+    const existing = deduped.get(node.id);
+    if (existing) {
+      existing.studio = {
+        ...existing.studio,
+        isMain: existing.studio.isMain || isMain,
+        isAnimationStudio: existing.studio.isAnimationStudio || isAnimationStudio,
+      };
+      return;
+    }
+
+    deduped.set(node.id, {
+      order: index,
+      studio: {
+        id: node.id,
+        name,
+        isMain,
+        isAnimationStudio,
+      },
+    });
+  });
+
+  return Array.from(deduped.values())
+    .sort((a, b) => {
+      if (a.studio.isMain !== b.studio.isMain) {
+        return a.studio.isMain ? -1 : 1;
+      }
+      if (a.studio.isAnimationStudio !== b.studio.isAnimationStudio) {
+        return a.studio.isAnimationStudio ? -1 : 1;
+      }
+      return a.order - b.order;
+    })
+    .map((entry) => entry.studio);
+}
+
+function mapCharacterRole(rawRole: string | null | undefined): MediaCharacterRole {
+  const normalized = rawRole?.trim().toUpperCase();
+  if (normalized === 'MAIN' || normalized === 'SUPPORTING' || normalized === 'BACKGROUND') {
+    return normalized;
+  }
+  return 'SUPPORTING';
+}
+
+function toSafeMediaImageUrl(rawUrl: string | null | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed || !isSafeHttpUrl(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+function selectVoiceActor(
+  rawActors: Array<z.infer<typeof AniListVoiceActorSchema> | null> | null | undefined,
+  category: MediaCategory,
+): MediaVoiceActor | null {
+  if (category === 'MANGA' || !rawActors || rawActors.length === 0) {
+    return null;
+  }
+
+  const validActors = rawActors
+    .map((actor) => {
+      if (!actor || !Number.isInteger(actor.id) || actor.id <= 0) {
+        return null;
+      }
+      const name = actor.name?.full?.trim();
+      if (!name) {
+        return null;
+      }
+      return {
+        id: actor.id,
+        name,
+        image: toSafeMediaImageUrl(actor.image?.medium),
+        language: actor.languageV2?.trim() || null,
+      };
+    })
+    .filter((actor): actor is MediaVoiceActor => actor !== null);
+
+  if (validActors.length === 0) {
+    return null;
+  }
+
+  const isJapanese = (lang: string | null) =>
+    Boolean(lang && lang.toLowerCase().includes('japanese'));
+  const isChinese = (lang: string | null) =>
+    Boolean(
+      lang && (lang.toLowerCase().includes('chinese') || lang.toLowerCase().includes('mandarin')),
+    );
+
+  if (category === 'DONGHUA') {
+    return (
+      validActors.find((actor) => isChinese(actor.language)) ??
+      validActors.find((actor) => isJapanese(actor.language)) ??
+      validActors[0] ??
+      null
+    );
+  }
+
+  return validActors.find((actor) => isJapanese(actor.language)) ?? validActors[0] ?? null;
+}
+
+function mapCharacters(
+  rawCharacters:
+    { edges?: Array<z.infer<typeof AniListCharacterEdgeSchema> | null> | null } | null | undefined,
+  category: MediaCategory,
+): MediaCharacter[] {
+  const edges = rawCharacters?.edges;
+  if (!edges || edges.length === 0) {
+    return [];
+  }
+
+  const seenIds = new Set<number>();
+  const characters: MediaCharacter[] = [];
+
+  for (const edge of edges) {
+    const node = edge?.node;
+    if (!node || !Number.isInteger(node.id) || node.id <= 0 || seenIds.has(node.id)) {
+      continue;
+    }
+    const name = node.name?.full?.trim();
+    if (!name) {
+      continue;
+    }
+    seenIds.add(node.id);
+    characters.push({
+      id: node.id,
+      name,
+      image: toSafeMediaImageUrl(node.image?.medium),
+      role: mapCharacterRole(edge?.role),
+      voiceActor: selectVoiceActor(edge?.voiceActors, category),
+    });
+  }
+
+  return characters;
+}
+
 export function mapAniListMediaItem(raw: unknown): MediaItem {
   const parsed = AniListMediaDetailSchema.parse(raw);
   const summary = buildMediaSummaryFromParsed(parsed);
@@ -526,6 +780,9 @@ export function mapAniListMediaItem(raw: unknown): MediaItem {
     streamingEpisodes: mapStreamingEpisodes(parsed.streamingEpisodes),
     relations,
     recommendations,
+    trailer: mapTrailer(parsed.trailer),
+    studios: mapStudios(parsed.studios),
+    characters: mapCharacters(parsed.characters, summary.category),
   };
 }
 

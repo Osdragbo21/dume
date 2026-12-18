@@ -5,6 +5,10 @@ import { formatAiringCountdown } from '@/lib/date';
 import { formatCountLabel, formatGenre, formatMediaFormat, formatReleaseStatus } from '@/lib/media';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { MediaItem, StreamingLink } from '@/types/media';
+import { MediaCharactersSection } from './MediaCharactersSection';
+import { MediaStudiosChips } from './MediaStudiosChips';
+import { MediaThemesSection } from './MediaThemesSection';
+import { MediaTrailerFacade } from './MediaTrailerFacade';
 import { StreamingLinksSection } from './StreamingLinksSection';
 import { formatOriginLabel, formatSeasonLabel } from './detailHelpers';
 
@@ -156,6 +160,12 @@ export function MediaOverviewSection({
             ))}
           </div>
         ) : null}
+
+        {media.studios && media.studios.length > 0 ? (
+          <div className="border-t border-line pt-4">
+            <MediaStudiosChips studios={media.studios} />
+          </div>
+        ) : null}
       </section>
 
       <section aria-label="Ficha técnica" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -170,12 +180,22 @@ export function MediaOverviewSection({
         ))}
       </section>
 
+      {media.trailer ? (
+        <MediaTrailerFacade trailer={media.trailer} title={mediaTitle ?? media.titles.romaji} />
+      ) : null}
+
       <StreamingLinksSection
         links={streamingLinks}
         category={media.category}
         mediaTitle={mediaTitle ?? media.titles.romaji}
         isEnriching={isEnrichingLinks}
       />
+
+      {media.characters && media.characters.length > 0 ? (
+        <MediaCharactersSection characters={media.characters} category={media.category} />
+      ) : null}
+
+      <MediaThemesSection malId={media.malId} category={media.category} />
     </div>
   );
 }

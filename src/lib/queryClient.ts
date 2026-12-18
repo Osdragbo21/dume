@@ -6,7 +6,12 @@ import type {
 } from '@tanstack/react-query-persist-client';
 import { DUME_STORES, getDumeDb } from '@/repositories/indexedDb';
 import { ApiError, RateLimitError, isAbortError } from '@/services/api/rateLimiter';
-import type { MediaReleaseStatus, MediaSearchParams, TrendingMediaParams } from '@/types/media';
+import type {
+  MediaReleaseStatus,
+  MediaSearchParams,
+  MediaSeason,
+  TrendingMediaParams,
+} from '@/types/media';
 import type { WeeklyScheduleParams } from '@/types/schedule';
 
 /**
@@ -17,6 +22,7 @@ export const STALE_TIMES = {
   MEDIA_DETAIL_FINISHED: 1000 * 60 * 60 * 24,
   EPISODES: 1000 * 60 * 60 * 24,
   EPISODES_FINISHED: 1000 * 60 * 60 * 24 * 7,
+  THEMES: 1000 * 60 * 60 * 24 * 7,
   RECOMMENDATIONS: 1000 * 60 * 60 * 24,
   NEWS: 1000 * 60 * 60 * 3,
   GENERAL_NEWS: 1000 * 60 * 60,
@@ -51,6 +57,15 @@ export const mediaQueryKeys = {
   search: (params: MediaSearchParams = {}) => ['media', 'search', params] as const,
   trending: (params: TrendingMediaParams = {}) => ['media', 'trending', params] as const,
   detail: (anilistId: number) => ['media', 'detail', anilistId] as const,
+  themes: (malId: number) => ['media', 'themes', malId] as const,
+  studio: (studioId: number, familyFriendly = false) =>
+    ['media', 'studio', studioId, familyFriendly] as const,
+  upcomingSeason: (
+    season: MediaSeason,
+    seasonYear: number,
+    category: 'ALL' | 'ANIME' | 'DONGHUA',
+    familyFriendly: boolean,
+  ) => ['media', 'upcomingSeason', season, seasonYear, category, familyFriendly] as const,
   streamingLinks: (mediaKey: string) => ['media', 'streamingLinks', mediaKey] as const,
   batch: (ids: readonly number[]) => ['media', 'batch', [...ids].sort((a, b) => a - b)] as const,
   trackedAiring: (ids: readonly number[]) =>
@@ -150,7 +165,7 @@ export const queryClient = new QueryClient({
 export const queryPersistOptions: PersistQueryClientProviderProps['persistOptions'] = {
   persister: createIdbPersister(),
   maxAge: QUERY_CACHE_MAX_AGE,
-  buster: 'dume-v2',
+  buster: 'dume-v3',
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
       query.state.status === 'success' &&

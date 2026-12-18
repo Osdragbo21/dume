@@ -3,6 +3,7 @@ import {
   fetchAniListBatchByIds,
   fetchAniListDetail,
   fetchAniListSearch,
+  fetchAniListStudioMedia,
   fetchAniListTrending,
   fetchAniListWeeklySchedule,
 } from '@/services/api/anilist/client';
@@ -15,6 +16,7 @@ import {
 } from '@/services/api/externalSources/client';
 import {
   JIKAN_EPISODES_TIMEOUT_MS,
+  fetchAnimeThemes,
   fetchJikanEpisodeDetail,
   fetchJikanEpisodes,
   fetchJikanNews,
@@ -42,8 +44,11 @@ import type {
   MediaSearchParams,
   MediaStreamingEpisode,
   MediaSummary,
+  MediaThemes,
   PaginatedResult,
   StreamingLink,
+  StudioMediaParams,
+  StudioMediaResult,
   TrendingMediaParams,
 } from '@/types/media';
 import type { GeneralNewsFeedResult, MediaNewsContext, NewsItem } from '@/types/news';
@@ -180,6 +185,13 @@ export function getTrendingMedia(
   signal?: AbortSignal,
 ): Promise<PaginatedResult<MediaSummary>> {
   return fetchAniListTrending(params, signal);
+}
+
+export function getStudioMedia(
+  params: StudioMediaParams,
+  signal?: AbortSignal,
+): Promise<StudioMediaResult> {
+  return fetchAniListStudioMedia(params, signal);
 }
 
 export function getMediaDetail(anilistId: number, signal?: AbortSignal): Promise<MediaItem | null> {
@@ -490,6 +502,20 @@ export async function getMediaNews(
   }
 
   return fetchJikanNews(context, signal);
+}
+
+/**
+ * Loads anime opening and ending themes on demand from Jikan v4.
+ */
+export async function getAnimeThemes(
+  malId: number | null,
+  signal?: AbortSignal,
+): Promise<MediaThemes> {
+  if (!isValidMalId(malId)) {
+    return { openings: [], endings: [] };
+  }
+
+  return fetchAnimeThemes(malId, signal);
 }
 
 /**

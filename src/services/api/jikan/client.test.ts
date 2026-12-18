@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, isAbortError } from '@/services/api/rateLimiter';
-import { JIKAN_REQUEST_TIMEOUT_MS, fetchJikanEpisodes } from './client';
+import { JIKAN_REQUEST_TIMEOUT_MS, fetchAnimeThemes, fetchJikanEpisodes } from './client';
 
 function makeAbortListeningFetchMock() {
   return vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
@@ -69,5 +69,36 @@ describe('jikan client defensive timeout', () => {
     }
 
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fetchAnimeThemes consulta /anime/{malId}/themes bajo demanda y maneja 404 y malId null', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await fetchAnimeThemes(null)).toEqual({ openings: [], endings: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            openings: ['1: "Yuusha" by YOASOBI', '  '],
+            endings: ['1: "Anytime Anywhere" by milet'],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const themes = await fetchAnimeThemes(52991);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/anime/52991/themes');
+    expect(themes).toEqual({
+      openings: ['1: "Yuusha" by YOASOBI'],
+      endings: ['1: "Anytime Anywhere" by milet'],
+    });
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect(await fetchAnimeThemes(999999)).toEqual({ openings: [], endings: [] });
   });
 });

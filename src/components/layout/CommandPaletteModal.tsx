@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/lib/cn';
+import { filterFamilyFriendlyItems, getFamilyFriendlyGenreNotIn } from '@/lib/contentFilter';
 import {
   formatCountLabel,
   formatMediaFormat,
@@ -89,6 +90,8 @@ export default function CommandPaletteModal({ isOpen, onClose }: CommandPaletteM
 
   const entries = useLibraryStore((state) => state.entries);
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
+  const genreNotIn = getFamilyFriendlyGenreNotIn(familyFriendly);
 
   useFocusTrap(dialogRef, isOpen);
 
@@ -122,6 +125,7 @@ export default function CommandPaletteModal({ isOpen, onClose }: CommandPaletteM
   const anilistQuery = useQuery({
     queryKey: mediaQueryKeys.search({
       search: debouncedQuery,
+      genreNotIn,
       page: 1,
       perPage: MAX_ANILIST_RESULTS,
     }),
@@ -131,6 +135,7 @@ export default function CommandPaletteModal({ isOpen, onClose }: CommandPaletteM
       searchMedia(
         {
           search: debouncedQuery,
+          genreNotIn,
           page: 1,
           perPage: MAX_ANILIST_RESULTS,
         },
@@ -139,12 +144,12 @@ export default function CommandPaletteModal({ isOpen, onClose }: CommandPaletteM
   });
 
   const anilistMatches = useMemo(() => {
-    const items = anilistQuery.data?.items ?? [];
+    const items = filterFamilyFriendlyItems(anilistQuery.data?.items ?? [], familyFriendly);
     return items.filter(
       (item) =>
         !activeLibraryIds.keys.has(item.key) && !activeLibraryIds.anilistIds.has(item.anilistId),
     );
-  }, [anilistQuery.data?.items, activeLibraryIds]);
+  }, [anilistQuery.data?.items, activeLibraryIds, familyFriendly]);
 
   const discoverPath = trimmedQuery
     ? `/descubrir?q=${encodeURIComponent(trimmedQuery)}`

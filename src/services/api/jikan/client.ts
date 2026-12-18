@@ -7,7 +7,7 @@ import {
   parseRetryAfterMs,
 } from '@/services/api/rateLimiter';
 import type { EpisodeDetail } from '@/types/episode';
-import type { StreamingLink } from '@/types/media';
+import type { MediaThemes, StreamingLink } from '@/types/media';
 import type { MediaNewsContext, NewsItem } from '@/types/news';
 import {
   type JikanEpisodesPage,
@@ -15,6 +15,7 @@ import {
   mapJikanEpisodesResponse,
   mapJikanNewsResponse,
   mapJikanStreamingResponse,
+  mapJikanThemesResponse,
 } from './mapper';
 
 export const JIKAN_BASE_URL = 'https://api.jikan.moe/v4';
@@ -162,4 +163,21 @@ export async function fetchJikanStreamingLinks(
   }
 
   return mapJikanStreamingResponse(raw);
+}
+
+/** Fetches opening and ending themes from Jikan v4 for a valid MAL anime ID. */
+export async function fetchAnimeThemes(
+  malId: number | null,
+  signal?: AbortSignal,
+): Promise<MediaThemes> {
+  if (!isValidMalId(malId)) {
+    return { openings: [], endings: [] };
+  }
+
+  const raw = await jikanFetchJson(`/anime/${malId}/themes`, signal);
+  if (raw === null) {
+    return { openings: [], endings: [] };
+  }
+
+  return mapJikanThemesResponse(raw);
 }

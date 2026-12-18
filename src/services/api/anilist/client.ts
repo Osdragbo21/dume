@@ -13,6 +13,8 @@ import type {
   MediaSearchParams,
   MediaSummary,
   PaginatedResult,
+  StudioMediaParams,
+  StudioMediaResult,
   TrendingMediaParams,
 } from '@/types/media';
 import type {
@@ -32,6 +34,7 @@ import {
   BATCH_MEDIA_BY_IDS_QUERY,
   MEDIA_DETAIL_QUERY,
   SEARCH_MEDIA_QUERY,
+  STUDIO_MEDIA_QUERY,
   TRENDING_MEDIA_QUERY,
   WEEKLY_SCHEDULE_QUERY,
 } from './queries';
@@ -66,6 +69,22 @@ const AniListSchedulePageResponseSchema = z.object({
     pageInfo: z.unknown(),
     airingSchedules: z.array(z.unknown().nullable()).nullish(),
   }),
+});
+
+const AniListStudioMediaResponseSchema = z.object({
+  Studio: z
+    .object({
+      id: z.number().int(),
+      name: z.string(),
+      media: z
+        .object({
+          pageInfo: z.unknown(),
+          nodes: z.array(z.unknown().nullable()).nullish(),
+        })
+        .nullish(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export interface AniListRequestOptions {
@@ -230,6 +249,9 @@ export async function fetchAniListSearch(
     params.countryOfOrigin,
   );
 
+  const genreNotIn =
+    params.genreNotIn && params.genreNotIn.length > 0 ? params.genreNotIn : undefined;
+
   const rawData = await anilistRequest({
     query: SEARCH_MEDIA_QUERY,
     variables: {
@@ -239,6 +261,7 @@ export async function fetchAniListSearch(
       type,
       countryOfOrigin,
       genre: params.genre?.trim() || undefined,
+      genreNotIn,
       status: params.releaseStatus,
       season: params.season,
       seasonYear: params.seasonYear,
@@ -281,6 +304,9 @@ export async function fetchAniListTrending(
     ? Math.min(50, Math.ceil(requestedPerPage * 1.5))
     : requestedPerPage;
 
+  const genreNotIn =
+    params.genreNotIn && params.genreNotIn.length > 0 ? params.genreNotIn : undefined;
+
   const rawData = await anilistRequest({
     query: TRENDING_MEDIA_QUERY,
     variables: {
@@ -288,6 +314,7 @@ export async function fetchAniListTrending(
       perPage: queryPerPage,
       type,
       countryOfOrigin,
+      genreNotIn,
       sort: ['TRENDING_DESC'],
     },
     signal,
@@ -308,6 +335,80 @@ export async function fetchAniListTrending(
     items,
     pageInfo: shouldBufferAnime ? { ...pageInfo, perPage: requestedPerPage } : pageInfo,
   };
+}
+
+export async function fetchAniListStudioMedia(
+  params: StudioMediaParams,
+  signal?: AbortSignal,
+): Promise<StudioMediaResult> {
+  const requestedPage = params.page ?? 1;
+  const requestedPerPage = params.perPage ?? 20;
+
+  try {
+    const rawData = await anilistRequest({
+      query: STUDIO_MEDIA_QUERY,
+      variables: {
+        studioId: params.studioId,
+        page: requestedPage,
+        perPage: requestedPerPage,
+      },
+      signal,
+    });
+
+    const parsed = AniListStudioMediaResponseSchema.parse(rawData);
+    if (!parsed.Studio) {
+      return {
+        studio: null,
+        items: [],
+        pageInfo: {
+          total: 0,
+          currentPage: requestedPage,
+          lastPage: 1,
+          hasNextPage: false,
+          perPage: requestedPerPage,
+        },
+      };
+    }
+
+    const mediaBlock = parsed.Studio.media;
+    const pageInfo = mediaBlock
+      ? mapAniListPageInfo(mediaBlock.pageInfo)
+      : {
+          total: 0,
+          currentPage: requestedPage,
+          lastPage: 1,
+          hasNextPage: false,
+          perPage: requestedPerPage,
+        };
+
+    const items = (mediaBlock?.nodes ?? [])
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      .map((entry) => mapAniListMediaSummary(entry));
+
+    return {
+      studio: {
+        id: parsed.Studio.id,
+        name: parsed.Studio.name.trim(),
+      },
+      items,
+      pageInfo,
+    };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return {
+        studio: null,
+        items: [],
+        pageInfo: {
+          total: 0,
+          currentPage: requestedPage,
+          lastPage: 1,
+          hasNextPage: false,
+          perPage: requestedPerPage,
+        },
+      };
+    }
+    throw error;
+  }
 }
 
 export async function fetchAniListDetail(

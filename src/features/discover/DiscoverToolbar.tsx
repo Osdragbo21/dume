@@ -1,4 +1,4 @@
-import { Columns2, LayoutGrid, ListOrdered, RotateCcw, Search, X } from 'lucide-react';
+import { Building2, Columns2, LayoutGrid, ListOrdered, RotateCcw, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import { DISCOVER_GENRES, DISCOVER_SORT_OPTIONS, DISCOVER_STATUS_OPTIONS } from '@/lib/media';
@@ -19,6 +19,7 @@ const DISCOVER_TABS: readonly TabItem<DiscoverCategoryFilter>[] = [
 export interface DiscoverToolbarProps {
   urlState: DiscoverUrlState;
   searchInput: string;
+  resolvedStudioName?: string | null;
   hasActiveFilters: boolean;
   onSearchInputChange: (value: string) => void;
   onCategoryChange: (category: DiscoverCategoryFilter) => void;
@@ -26,6 +27,7 @@ export interface DiscoverToolbarProps {
   onStatusChange: (status: MediaReleaseStatus | '') => void;
   onSortChange: (sort: MediaSort) => void;
   onViewChange: (view: DiscoverViewMode) => void;
+  onClearStudio: () => void;
   onClearFilters: () => void;
 }
 
@@ -35,6 +37,7 @@ const SELECT_CLASSES =
 export function DiscoverToolbar({
   urlState,
   searchInput,
+  resolvedStudioName,
   hasActiveFilters,
   onSearchInputChange,
   onCategoryChange,
@@ -42,8 +45,10 @@ export function DiscoverToolbar({
   onStatusChange,
   onSortChange,
   onViewChange,
+  onClearStudio,
   onClearFilters,
 }: DiscoverToolbarProps) {
+  const studioLabel = resolvedStudioName || urlState.studioName || `#${urlState.studioId}`;
   return (
     <section aria-label="Filtros y búsqueda de catálogo" className="space-y-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -167,6 +172,21 @@ export function DiscoverToolbar({
             ))}
           </select>
         </label>
+
+        {urlState.studioId !== null ? (
+          <div className="inline-flex min-h-10 items-center gap-2 rounded-full border border-accent/45 bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
+            <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Estudio: {studioLabel}</span>
+            <button
+              type="button"
+              onClick={onClearStudio}
+              aria-label="Quitar filtro de estudio"
+              className="inline-flex size-6 items-center justify-center rounded-full text-accent hover:bg-surface/70 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
 
         {hasActiveFilters ? (
           <Button

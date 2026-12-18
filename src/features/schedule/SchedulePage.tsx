@@ -1,13 +1,16 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { PageContainer } from '@/components/layout/AppShell';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Tabs, type TabItem } from '@/components/ui/Tabs';
 import { Toast, type ToastMessage } from '@/components/ui/Toast';
 import { useTrackedAiringStatus } from '@/hooks/useTrackedAiringStatus';
+import { type UpcomingSeasonCategory, useUpcomingSeason } from '@/hooks/useUpcomingSeason';
 import { useWeeklySchedule } from '@/hooks/useWeeklySchedule';
-import { type WeekdayKey, groupScheduleByLocalWeekday } from '@/lib/date';
 import { cn } from '@/lib/cn';
+import { isFamilyFriendlyMedia } from '@/lib/contentFilter';
+import { type WeekdayKey, groupScheduleByLocalWeekday } from '@/lib/date';
 import { formatTrackStatus } from '@/lib/media';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -16,6 +19,7 @@ import type { MediaSummary } from '@/types/media';
 import { PersonalScheduleView } from './PersonalScheduleView';
 import { ScheduleGrid } from './ScheduleGrid';
 import { ScheduleToolbar } from './ScheduleToolbar';
+import { UpcomingSeasonView } from './UpcomingSeasonView';
 import { buildPersonalScheduleEntries } from './personalScheduleHelpers';
 import {
   type ScheduleCategoryFilter,
@@ -23,7 +27,7 @@ import {
   filterScheduleItems,
 } from './scheduleFilters';
 
-type ScheduleViewMode = 'all' | 'mine';
+type ScheduleViewMode = 'all' | 'mine' | 'upcoming';
 
 const CATEGORY_FILTER_OPTIONS: ReadonlyArray<{ value: ScheduleCategoryFilter; label: string }> = [
   { value: 'ALL', label: 'Todos' },
@@ -32,12 +36,16 @@ const CATEGORY_FILTER_OPTIONS: ReadonlyArray<{ value: ScheduleCategoryFilter; la
 ];
 
 export default function SchedulePage() {
+  const [searchParams] = useSearchParams();
   const { items, weekRange, nowMs, isLoading, isError, error, refetch } = useWeeklySchedule();
   const trackedQuery = useTrackedAiringStatus();
 
-  const [scheduleMode, setScheduleMode] = useState<ScheduleViewMode>('all');
+  const [scheduleMode, setScheduleMode] = useState<ScheduleViewMode>(() =>
+    searchParams.get('tab') === 'proxima' ? 'upcoming' : 'all',
+  );
   const [selectedDay, setSelectedDay] = useState<WeekdayKey>(() => weekRange.todayKey);
   const [category, setCategory] = useState<ScheduleCategoryFilter>('ALL');
+  const [upcomingCategory, setUpcomingCategory] = useState<UpcomingSeasonCategory>('ALL');
   const [onlyLibrary, setOnlyLibrary] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -45,18 +53,23 @@ export default function SchedulePage() {
   const upsertMediaEntry = useLibraryStore((state) => state.upsertMediaEntry);
   const removeEntry = useLibraryStore((state) => state.removeEntry);
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
+
+  const upcomingQuery = useUpcomingSeason({
+    category: upcomingCategory,
+    enabled: scheduleMode === 'upcoming',
+  });
 
   const libraryKeys = useMemo(() => new Set(Object.keys(entriesMap)), [entriesMap]);
 
-  const filteredItems = useMemo(
-    () =>
-      filterScheduleItems(items, {
-        category,
-        onlyLibrary,
-        libraryKeys,
-      }),
-    [items, category, onlyLibrary, libraryKeys],
-  );
+  const filteredItems = useMemo(() => {
+    const base = filterScheduleItems(items, {
+      category,
+      onlyLibrary,
+      libraryKeys,
+    });
+    return familyFriendly ? base.filter((item) => isFamilyFriendlyMedia(item.media)) : base;
+  }, [items, category, onlyLibrary, libraryKeys, familyFriendly]);
 
   const groupedByDay = useMemo(() => groupScheduleByLocalWeekday(filteredItems), [filteredItems]);
   const dayCounts = useMemo(() => countGroupedSchedule(groupedByDay), [groupedByDay]);
@@ -82,6 +95,7 @@ export default function SchedulePage() {
       label: 'Mi calendario',
       badge: personalEntries.length > 0 ? personalEntries.length : undefined,
     },
+    { value: 'upcoming', label: 'Próxima temporada' },
   ];
 
   const handleQuickAdd = useCallback(
@@ -114,9 +128,11 @@ export default function SchedulePage() {
           <Badge variant="jade">
             {scheduleMode === 'mine'
               ? 'Tu seguimiento activo'
-              : selectedDayDescriptor
-                ? `${selectedDayDescriptor.fullLabel} ${selectedDayDescriptor.dateLabel}`
-                : 'Calendario'}
+              : scheduleMode === 'upcoming'
+                ? upcomingQuery.nextSeason.label
+                : selectedDayDescriptor
+                  ? `${selectedDayDescriptor.fullLabel} ${selectedDayDescriptor.dateLabel}`
+                  : 'Calendario'}
           </Badge>
         }
       />
@@ -167,7 +183,7 @@ export default function SchedulePage() {
             }}
           />
         </>
-      ) : (
+      ) : scheduleMode === 'mine' ? (
         <div className="space-y-5">
           <div
             className="flex flex-wrap items-center gap-1.5"
@@ -209,6 +225,29 @@ export default function SchedulePage() {
             onSwitchToAll={() => setScheduleMode('all')}
           />
         </div>
+      ) : (
+        <UpcomingSeasonView
+          nextSeason={upcomingQuery.nextSeason}
+          items={upcomingQuery.items}
+          category={upcomingCategory}
+          titleLanguage={titleLanguage}
+          entriesMap={entriesMap}
+          isLoading={upcomingQuery.isLoading}
+          isError={upcomingQuery.isError}
+          error={upcomingQuery.error}
+          hasNextPage={upcomingQuery.hasNextPage}
+          isFetchingNextPage={upcomingQuery.isFetchingNextPage}
+          onCategoryChange={setUpcomingCategory}
+          onRetry={() => {
+            void upcomingQuery.refetch();
+          }}
+          onLoadMore={() => {
+            void upcomingQuery.fetchNextPage();
+          }}
+          onPlanMedia={(media, title) => {
+            void handleQuickAdd(media, 'PLANNED', title);
+          }}
+        />
       )}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

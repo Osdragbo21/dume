@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isValidHttpUrl, sanitizeHtmlToExcerpt, sanitizeHtmlToPlainText } from '@/lib/sanitizeText';
 import type { EpisodeDetail, EpisodeSummary } from '@/types/episode';
-import type { StreamingLink } from '@/types/media';
+import type { MediaThemes, StreamingLink } from '@/types/media';
 import type { MediaNewsContext, NewsItem } from '@/types/news';
 
 export interface JikanEpisodesPage {
@@ -77,6 +77,15 @@ type JikanStreamingLinkRaw = z.infer<typeof jikanStreamingLinkSchema>;
 
 const jikanStreamingResponseSchema = z.object({
   data: z.array(z.unknown()),
+});
+
+const jikanThemesResponseSchema = z.object({
+  data: z
+    .object({
+      openings: z.array(z.string()).nullish(),
+      endings: z.array(z.string()).nullish(),
+    })
+    .nullish(),
 });
 
 function normalizeEpisodeSummary(parsed: JikanEpisodeSummaryRaw): EpisodeSummary {
@@ -184,4 +193,20 @@ export function mapJikanStreamingResponse(raw: unknown): StreamingLink[] {
   }
 
   return links;
+}
+
+/** Validates and maps Jikan v4 anime opening and ending themes. */
+export function mapJikanThemesResponse(raw: unknown): MediaThemes {
+  const parsed = jikanThemesResponseSchema.parse(raw);
+  const openings = (parsed.data?.openings ?? [])
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  const endings = (parsed.data?.endings ?? [])
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  return {
+    openings,
+    endings,
+  };
 }

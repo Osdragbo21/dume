@@ -17,6 +17,7 @@ export const MEDIA_SUMMARY_FRAGMENT = /* GraphQL */ `
       color
     }
     genres
+    isAdult
     averageScore
     episodes
     chapters
@@ -69,6 +70,45 @@ export const MEDIA_DETAIL_FRAGMENT = /* GraphQL */ `
         }
       }
     }
+    trailer {
+      id
+      site
+      thumbnail
+    }
+    studios {
+      edges {
+        isMain
+        node {
+          id
+          name
+          isAnimationStudio
+        }
+      }
+    }
+    characters(sort: [ROLE, FAVOURITES_DESC], perPage: 10) {
+      edges {
+        role
+        node {
+          id
+          name {
+            full
+          }
+          image {
+            medium
+          }
+        }
+        voiceActors(sort: [RELEVANCE, ID]) {
+          id
+          name {
+            full
+          }
+          image {
+            medium
+          }
+          languageV2
+        }
+      }
+    }
   }
 `;
 
@@ -91,6 +131,7 @@ export const SEARCH_MEDIA_QUERY = /* GraphQL */ `
     $type: MediaType
     $countryOfOrigin: CountryCode
     $genre: String
+    $genreNotIn: [String]
     $status: MediaStatus
     $season: MediaSeason
     $seasonYear: Int
@@ -104,6 +145,7 @@ export const SEARCH_MEDIA_QUERY = /* GraphQL */ `
         type: $type
         countryOfOrigin: $countryOfOrigin
         genre: $genre
+        genre_not_in: $genreNotIn
         status: $status
         season: $season
         seasonYear: $seasonYear
@@ -124,6 +166,7 @@ export const TRENDING_MEDIA_QUERY = /* GraphQL */ `
     $perPage: Int
     $type: MediaType
     $countryOfOrigin: CountryCode
+    $genreNotIn: [String]
     $sort: [MediaSort]
   ) {
     Page(page: $page, perPage: $perPage) {
@@ -131,10 +174,27 @@ export const TRENDING_MEDIA_QUERY = /* GraphQL */ `
       media(
         type: $type
         countryOfOrigin: $countryOfOrigin
+        genre_not_in: $genreNotIn
         sort: $sort
         isAdult: false
       ) {
         ...MediaSummaryFragment
+      }
+    }
+  }
+`;
+
+export const STUDIO_MEDIA_QUERY = /* GraphQL */ `
+  ${MEDIA_SUMMARY_FRAGMENT}
+  query StudioMedia($studioId: Int!, $page: Int, $perPage: Int) {
+    Studio(id: $studioId) {
+      id
+      name
+      media(page: $page, perPage: $perPage, sort: POPULARITY_DESC) {
+        ${PAGE_INFO_FIELDS}
+        nodes {
+          ...MediaSummaryFragment
+        }
       }
     }
   }

@@ -33,6 +33,7 @@ export interface UserPreferences {
   hideEpisodeSpoilers: boolean;
   defaultLibraryView: LibraryViewMode;
   autoTranslateSynopsis?: boolean;
+  familyFriendly?: boolean;
 }
 
 export interface LibraryEntry {

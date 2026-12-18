@@ -13,6 +13,7 @@ function makePreferences(): UserPreferences {
     hideEpisodeSpoilers: true,
     defaultLibraryView: 'grid',
     autoTranslateSynopsis: false,
+    familyFriendly: false,
   };
 }
 
@@ -159,6 +160,7 @@ describe('backupSchema', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.preferences.autoTranslateSynopsis).toBe(false);
+      expect(result.data.preferences.familyFriendly).toBe(false);
       expect(result.data.collections).toEqual([]);
     }
   });

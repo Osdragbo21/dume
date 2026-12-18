@@ -464,4 +464,115 @@ describe('AniList mapper', () => {
       expect(mapAniListStreamingEpisodesToFallback([])).toEqual([]);
     });
   });
+
+  describe('ficha enriquecida (trailer, studios, characters & voiceActors)', () => {
+    it('valida el trailer de YouTube, usa fallback https para miniatura y rechaza sitios o IDs inseguros', () => {
+      const validWithHttpThumb = mapAniListMediaItem(
+        createBaseMediaPayload({
+          trailer: {
+            id: 'ZEfA_g8_f1M',
+            site: 'youtube',
+            thumbnail: 'http://i.ytimg.com/vi/ZEfA_g8_f1M/hqdefault.jpg',
+          },
+        }),
+      );
+      expect(validWithHttpThumb.trailer).toEqual({
+        id: 'ZEfA_g8_f1M',
+        site: 'youtube',
+        thumbnail: 'https://i.ytimg.com/vi/ZEfA_g8_f1M/hqdefault.jpg',
+      });
+
+      const invalidSite = mapAniListMediaItem(
+        createBaseMediaPayload({
+          trailer: { id: '12345678', site: 'dailymotion', thumbnail: 'https://example.com/a.jpg' },
+        }),
+      );
+      expect(invalidSite.trailer).toBeNull();
+
+      const invalidId = mapAniListMediaItem(
+        createBaseMediaPayload({
+          trailer: { id: 'bad/id?x=1', site: 'youtube', thumbnail: null },
+        }),
+      );
+      expect(invalidId.trailer).toBeNull();
+    });
+
+    it('prioriza estudios principales y deduplica por id', () => {
+      const item = mapAniListMediaItem(
+        createBaseMediaPayload({
+          studios: {
+            edges: [
+              { isMain: false, node: { id: 10, name: 'Aniplex', isAnimationStudio: false } },
+              { isMain: true, node: { id: 11, name: 'Madhouse', isAnimationStudio: true } },
+              { isMain: false, node: { id: 11, name: 'Madhouse', isAnimationStudio: true } },
+            ],
+          },
+        }),
+      );
+
+      expect(item.studios).toEqual([
+        { id: 11, name: 'Madhouse', isMain: true, isAnimationStudio: true },
+        { id: 10, name: 'Aniplex', isMain: false, isAnimationStudio: false },
+      ]);
+    });
+
+    it('empareja seiyuu japonés en ANIME, chino/japonés en DONGHUA y omite actores de voz en MANGA', () => {
+      const characterEdge = {
+        role: 'MAIN',
+        node: {
+          id: 501,
+          name: { full: 'Frieren' },
+          image: { medium: 'https://cdn.example.com/frieren.jpg' },
+        },
+        voiceActors: [
+          {
+            id: 1,
+            name: { full: 'Mallorie Rodak' },
+            image: { medium: 'https://cdn.example.com/en.jpg' },
+            languageV2: 'English',
+          },
+          {
+            id: 2,
+            name: { full: 'Atsumi Tanezaki' },
+            image: { medium: 'https://cdn.example.com/jp.jpg' },
+            languageV2: 'Japanese',
+          },
+          {
+            id: 3,
+            name: { full: 'Zhang Qi' },
+            image: { medium: 'https://cdn.example.com/cn.jpg' },
+            languageV2: 'Chinese',
+          },
+        ],
+      };
+
+      const anime = mapAniListMediaItem(
+        createBaseMediaPayload({
+          type: 'ANIME',
+          countryOfOrigin: 'JP',
+          characters: { edges: [characterEdge] },
+        }),
+      );
+      expect(anime.characters?.[0]?.voiceActor?.name).toBe('Atsumi Tanezaki');
+
+      const donghua = mapAniListMediaItem(
+        createBaseMediaPayload({
+          type: 'ANIME',
+          countryOfOrigin: 'CN',
+          characters: { edges: [characterEdge] },
+        }),
+      );
+      expect(donghua.characters?.[0]?.voiceActor?.name).toBe('Zhang Qi');
+
+      const manga = mapAniListMediaItem(
+        createBaseMediaPayload({
+          type: 'MANGA',
+          countryOfOrigin: 'JP',
+          format: 'MANGA',
+          characters: { edges: [characterEdge] },
+        }),
+      );
+      expect(manga.characters?.[0]?.voiceActor).toBeNull();
+    });
+  });
 });

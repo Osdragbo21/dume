@@ -38,6 +38,7 @@ export function extractUserPreferences(
     | 'hideEpisodeSpoilers'
     | 'defaultLibraryView'
     | 'autoTranslateSynopsis'
+    | 'familyFriendly'
   >,
 ): UserPreferences {
   return {
@@ -46,6 +47,7 @@ export function extractUserPreferences(
     hideEpisodeSpoilers: state.hideEpisodeSpoilers,
     defaultLibraryView: state.defaultLibraryView,
     autoTranslateSynopsis: state.autoTranslateSynopsis,
+    familyFriendly: state.familyFriendly,
   };
 }
 
@@ -85,6 +87,7 @@ export function applyThemeToDocument(theme: ThemePreference): void {
 
 export interface PreferencesState extends UserPreferences {
   autoTranslateSynopsis: boolean;
+  familyFriendly: boolean;
   preferencesUpdatedAt: string | null;
   setTheme: (theme: ThemePreference) => void;
   cycleTheme: () => void;
@@ -92,6 +95,7 @@ export interface PreferencesState extends UserPreferences {
   setHideEpisodeSpoilers: (hide: boolean) => void;
   setDefaultLibraryView: (view: LibraryViewMode) => void;
   setAutoTranslateSynopsis: (enabled: boolean) => void;
+  setFamilyFriendly: (enabled: boolean) => void;
   applyPreferences: (preferences: UserPreferences) => void;
   applySyncedPreferences: (preferences: UserPreferences, updatedAt: string) => void;
 }
@@ -118,6 +122,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         hideEpisodeSpoilers: true,
         defaultLibraryView: 'grid',
         autoTranslateSynopsis: false,
+        familyFriendly: false,
         preferencesUpdatedAt: null,
 
         setTheme: (theme) => {
@@ -142,6 +147,8 @@ export const usePreferencesStore = create<PreferencesState>()(
         setAutoTranslateSynopsis: (autoTranslateSynopsis) =>
           commitLocalChange({ autoTranslateSynopsis }),
 
+        setFamilyFriendly: (familyFriendly) => commitLocalChange({ familyFriendly }),
+
         applyPreferences: (preferences) => {
           applyThemeToDocument(preferences.theme);
           commitLocalChange({
@@ -150,6 +157,7 @@ export const usePreferencesStore = create<PreferencesState>()(
             hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
             defaultLibraryView: preferences.defaultLibraryView,
             autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
+            familyFriendly: preferences.familyFriendly ?? false,
           });
         },
 
@@ -161,6 +169,7 @@ export const usePreferencesStore = create<PreferencesState>()(
             hideEpisodeSpoilers: preferences.hideEpisodeSpoilers,
             defaultLibraryView: preferences.defaultLibraryView,
             autoTranslateSynopsis: preferences.autoTranslateSynopsis ?? false,
+            familyFriendly: preferences.familyFriendly ?? false,
             preferencesUpdatedAt: updatedAt,
           });
         },

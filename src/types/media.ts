@@ -47,6 +47,41 @@ export interface NextAiringInfo {
   airingAt: number;
 }
 
+export interface MediaTrailer {
+  id: string;
+  site: 'youtube';
+  thumbnail: string;
+}
+
+export interface MediaStudio {
+  id: number;
+  name: string;
+  isMain: boolean;
+  isAnimationStudio: boolean;
+}
+
+export interface MediaVoiceActor {
+  id: number;
+  name: string;
+  image: string | null;
+  language: string | null;
+}
+
+export type MediaCharacterRole = 'MAIN' | 'SUPPORTING' | 'BACKGROUND';
+
+export interface MediaCharacter {
+  id: number;
+  name: string;
+  image: string | null;
+  role: MediaCharacterRole;
+  voiceActor: MediaVoiceActor | null;
+}
+
+export interface MediaThemes {
+  openings: string[];
+  endings: string[];
+}
+
 export interface MediaItem {
   key: string;
   anilistId: number;
@@ -64,6 +99,7 @@ export interface MediaItem {
   };
   bannerImage: string | null;
   genres: string[];
+  isAdult?: boolean;
   averageScore: number | null;
   season: MediaSeason | null;
   seasonYear: number | null;
@@ -77,6 +113,9 @@ export interface MediaItem {
   streamingEpisodes?: MediaStreamingEpisode[];
   relations?: MediaRelation[];
   recommendations?: MediaSummary[];
+  trailer?: MediaTrailer | null;
+  studios?: MediaStudio[];
+  characters?: MediaCharacter[];
 }
 
 export type MediaSummary = Pick<
@@ -90,6 +129,7 @@ export type MediaSummary = Pick<
   | 'titles'
   | 'coverImage'
   | 'genres'
+  | 'isAdult'
   | 'averageScore'
   | 'totalEpisodes'
   | 'totalChapters'
@@ -120,6 +160,7 @@ export interface MediaSearchParams {
   category?: MediaCategory | 'ALL';
   countryOfOrigin?: string;
   genre?: string;
+  genreNotIn?: string[];
   releaseStatus?: MediaReleaseStatus;
   season?: MediaSeason;
   seasonYear?: number;
@@ -132,6 +173,20 @@ export interface MediaSearchParams {
 export interface TrendingMediaParams {
   category?: MediaCategory | 'ALL';
   countryOfOrigin?: string;
+  genreNotIn?: string[];
   page?: number;
   perPage?: number;
+}
+
+export interface StudioMediaParams {
+  studioId: number;
+  page?: number;
+  perPage?: number;
+}
+
+export interface StudioMediaResult extends PaginatedResult<MediaSummary> {
+  studio: {
+    id: number;
+    name: string;
+  } | null;
 }

@@ -29,6 +29,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
     getMediaEpisodes: vi.fn(),
     getEpisodeDetail: vi.fn(),
     getMediaNews: vi.fn(),
+    getAnimeThemes: vi.fn(),
     translateTextToSpanish: vi.fn(),
   };
 });
@@ -164,6 +165,7 @@ describe('MediaDetailPage', () => {
   const getEpisodesMock = vi.mocked(mediaService.getMediaEpisodes);
   const getEpisodeDetailMock = vi.mocked(mediaService.getEpisodeDetail);
   const getNewsMock = vi.mocked(mediaService.getMediaNews);
+  const getThemesMock = vi.mocked(mediaService.getAnimeThemes);
   const translateMock = vi.mocked(mediaService.translateTextToSpanish);
 
   let repo: LocalLibraryRepository;
@@ -947,5 +949,72 @@ describe('MediaDetailPage', () => {
       '0–5',
       '8–15',
     ]);
+  });
+
+  it('renderiza estudios clicables, fachada de tráiler, personajes/seiyuu y carga temas musicales bajo demanda', async () => {
+    const enrichedAnime = makeAnimeItem({
+      trailer: {
+        id: 'ZEfA_g8_f1M',
+        site: 'youtube',
+        thumbnail: 'https://i.ytimg.com/vi/ZEfA_g8_f1M/hqdefault.jpg',
+      },
+      studios: [{ id: 11, name: 'Madhouse', isMain: true, isAnimationStudio: true }],
+      characters: [
+        {
+          id: 501,
+          name: 'Frieren',
+          image: 'https://cdn.example.com/frieren.jpg',
+          role: 'MAIN',
+          voiceActor: {
+            id: 2,
+            name: 'Atsumi Tanezaki',
+            image: 'https://cdn.example.com/jp.jpg',
+            language: 'Japanese',
+          },
+        },
+      ],
+    });
+
+    getDetailMock.mockResolvedValue(enrichedAnime);
+    getMergedLinksMock.mockResolvedValue(enrichedAnime.streamingLinks);
+    getThemesMock.mockResolvedValue({
+      openings: ['1: "Yuusha" by YOASOBI'],
+      endings: ['1: "Anytime Anywhere" by milet'],
+    });
+
+    renderDetail('/detalle/anime/154587');
+
+    await waitFor(() => {
+      expect(screen.getByText('Madhouse')).toBeInTheDocument();
+    });
+
+    // Estudio clicable enlazando a /descubrir?studioId=11
+    const studioLink = screen.getByRole('link', { name: /Madhouse/i });
+    expect(studioLink).toHaveAttribute('href', '/descubrir?studioId=11&studioName=Madhouse');
+
+    // Personaje + seiyuu
+    expect(screen.getByText('Frieren')).toBeInTheDocument();
+    expect(screen.getByText('Atsumi Tanezaki')).toBeInTheDocument();
+
+    // Fachada de tráiler: sin iframe antes del clic, con iframe youtube-nocookie después del clic
+    expect(document.querySelector('iframe')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Ver tráiler de/i }));
+    const iframe = document.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe).toHaveAttribute(
+      'src',
+      'https://www.youtube-nocookie.com/embed/ZEfA_g8_f1M?autoplay=1',
+    );
+    expect(iframe).toHaveAttribute('referrerPolicy', 'strict-origin-when-cross-origin');
+
+    // Temas musicales NO se consultan hasta abrir el acordeón
+    expect(getThemesMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Temas musicales/i }));
+
+    await waitFor(() => {
+      expect(getThemesMock).toHaveBeenCalledWith(52991, expect.anything());
+      expect(screen.getByText('1: "Yuusha" by YOASOBI')).toBeInTheDocument();
+      expect(screen.getByText('1: "Anytime Anywhere" by milet')).toBeInTheDocument();
+    });
   });
 });

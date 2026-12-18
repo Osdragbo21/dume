@@ -6,6 +6,7 @@ import {
   selectRecommendationSeeds,
   type PersonalizedRecommendation,
 } from '@/features/recommendations/recommendationsEngine';
+import { isFamilyFriendlyMedia } from '@/lib/contentFilter';
 import { STALE_TIMES, mediaQueryKeys } from '@/lib/queryClient';
 import { RateLimitError, createAbortError, isAbortError } from '@/services/api/rateLimiter';
 import { getMediaDetail } from '@/services/mediaService';
@@ -41,6 +42,7 @@ export function usePersonalizedRecommendations(): UsePersonalizedRecommendations
   const entries = useLibraryStore((state) => state.entries);
   const isHydrated = useLibraryStore((state) => state.isHydrated);
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
+  const familyFriendly = usePreferencesStore((state) => state.familyFriendly);
 
   const entryList = useMemo(() => Object.values(entries), [entries]);
 
@@ -105,12 +107,15 @@ export function usePersonalizedRecommendations(): UsePersonalizedRecommendations
     if (seedDetails.length === 0) {
       return [];
     }
-    return aggregatePersonalizedRecommendations({
+    const aggregated = aggregatePersonalizedRecommendations({
       seedDetails,
       libraryKeys,
       titleLanguage,
     });
-  }, [query.data, libraryKeys, titleLanguage]);
+    return familyFriendly
+      ? aggregated.filter((rec) => isFamilyFriendlyMedia(rec.media))
+      : aggregated;
+  }, [query.data, libraryKeys, titleLanguage, familyFriendly]);
 
   return {
     seeds,

@@ -4,6 +4,7 @@ import {
   formatScheduleCountdown,
   getCurrentLocalWeekRange,
   getLocalWeekdayKey,
+  getNextAnimeSeason,
   groupScheduleByLocalWeekday,
 } from './date';
 
@@ -105,6 +106,29 @@ describe('date local week utilities', () => {
     expect(formatScheduleCountdown(nowSec + 90 * 60)).toEqual({
       label: 'En 1h 30m',
       isAired: false,
+    });
+  });
+
+  it('calcula dinámicamente la próxima temporada de anime incluyendo cambio de año', () => {
+    expect(getNextAnimeSeason(new Date(2026, 1, 15))).toEqual({
+      season: 'SPRING',
+      year: 2026,
+      label: 'Primavera 2026',
+    });
+    expect(getNextAnimeSeason(new Date(2026, 4, 10))).toEqual({
+      season: 'SUMMER',
+      year: 2026,
+      label: 'Verano 2026',
+    });
+    expect(getNextAnimeSeason(new Date(2026, 7, 20))).toEqual({
+      season: 'FALL',
+      year: 2026,
+      label: 'Otoño 2026',
+    });
+    expect(getNextAnimeSeason(new Date(2026, 11, 18))).toEqual({
+      season: 'WINTER',
+      year: 2027,
+      label: 'Invierno 2027',
     });
   });
 });

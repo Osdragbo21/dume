@@ -90,6 +90,7 @@ describe('SettingsPage', () => {
       hideEpisodeSpoilers: true,
       defaultLibraryView: 'grid',
       autoTranslateSynopsis: false,
+      familyFriendly: false,
     });
     useAuthStore.setState({
       user: null,
@@ -125,6 +126,13 @@ describe('SettingsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Lista' }));
     expect(usePreferencesStore.getState().defaultLibraryView).toBe('list');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desactivado' }));
+    expect(usePreferencesStore.getState().familyFriendly).toBe(true);
+    expect(screen.getByRole('button', { name: 'Activado' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('exporta un respaldo JSON con nombre dume-backup-YYYY-MM-DD.json', async () => {

@@ -58,6 +58,11 @@ export const userPreferencesSchema = z.object({
       error: 'autoTranslateSynopsis debe ser booleano.',
     })
     .default(false),
+  familyFriendly: z
+    .boolean({
+      error: 'familyFriendly debe ser booleano.',
+    })
+    .default(false),
 });
 
 export const mediaSummarySchema = z.object({

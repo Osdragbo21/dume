@@ -10,6 +10,8 @@ export interface DiscoverUrlState {
   status: MediaReleaseStatus | '';
   sort: MediaSort;
   view: DiscoverViewMode;
+  studioId: number | null;
+  studioName: string;
 }
 
 export const DEFAULT_DISCOVER_URL_STATE: DiscoverUrlState = {
@@ -19,6 +21,8 @@ export const DEFAULT_DISCOVER_URL_STATE: DiscoverUrlState = {
   status: '',
   sort: 'TRENDING_DESC',
   view: 'posters',
+  studioId: null,
+  studioName: '',
 };
 
 const VALID_CATEGORIES = new Set<DiscoverCategoryFilter>(['ALL', 'ANIME', 'DONGHUA', 'MANGA']);
@@ -44,6 +48,10 @@ export function parseDiscoverSearchParams(searchParams: URLSearchParams): Discov
   const rawStatus = searchParams.get('status')?.toUpperCase() as MediaReleaseStatus | undefined;
   const rawSort = searchParams.get('sort')?.toUpperCase() as MediaSort | undefined;
   const rawView = searchParams.get('view')?.toLowerCase() as DiscoverViewMode | undefined;
+  const rawStudioId = searchParams.get('studioId');
+  const parsedStudioId = rawStudioId ? Number.parseInt(rawStudioId, 10) : Number.NaN;
+  const studioId = Number.isInteger(parsedStudioId) && parsedStudioId > 0 ? parsedStudioId : null;
+  const studioName = studioId !== null ? (searchParams.get('studioName')?.trim() ?? '') : '';
 
   return {
     q: searchParams.get('q') ?? '',
@@ -52,6 +60,8 @@ export function parseDiscoverSearchParams(searchParams: URLSearchParams): Discov
     status: rawStatus && VALID_STATUSES.has(rawStatus) ? rawStatus : '',
     sort: rawSort && VALID_SORTS.has(rawSort) ? rawSort : 'TRENDING_DESC',
     view: rawView && VALID_VIEWS.has(rawView) ? rawView : 'posters',
+    studioId,
+    studioName,
   };
 }
 
@@ -77,6 +87,13 @@ export function buildDiscoverSearchParams(state: DiscoverUrlState): URLSearchPar
   if (state.view !== 'posters') {
     next.set('view', state.view);
   }
+  if (state.studioId !== null && Number.isInteger(state.studioId) && state.studioId > 0) {
+    next.set('studioId', String(state.studioId));
+    const trimmedStudioName = state.studioName.trim();
+    if (trimmedStudioName) {
+      next.set('studioName', trimmedStudioName);
+    }
+  }
 
   return next;
 }
@@ -87,6 +104,7 @@ export function hasActiveDiscoverFilters(state: DiscoverUrlState): boolean {
     state.category !== 'ALL' ||
     state.genre.length > 0 ||
     state.status.length > 0 ||
-    state.sort !== 'TRENDING_DESC'
+    state.sort !== 'TRENDING_DESC' ||
+    state.studioId !== null
   );
 }
