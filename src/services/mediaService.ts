@@ -1,4 +1,5 @@
 import {
+  fetchAniListAiringStatusBatch,
   fetchAniListBatchByIds,
   fetchAniListDetail,
   fetchAniListSearch,
@@ -46,7 +47,11 @@ import type {
   TrendingMediaParams,
 } from '@/types/media';
 import type { GeneralNewsFeedResult, MediaNewsContext, NewsItem } from '@/types/news';
-import type { AiringScheduleItem, WeeklyScheduleParams } from '@/types/schedule';
+import type {
+  AiringScheduleItem,
+  TrackedAiringStatus,
+  WeeklyScheduleParams,
+} from '@/types/schedule';
 
 export const ANILIST_BATCH_SIZE = 50;
 
@@ -208,6 +213,33 @@ export async function getMediaBatchByIds(
   }
 
   return results;
+}
+
+/**
+ * Fetches lightweight airing status & next episode schedule in chunks of up to 50 AniList IDs.
+ */
+export async function fetchAiringStatusBatch(
+  anilistIds: number[],
+  signal?: AbortSignal,
+): Promise<Record<number, TrackedAiringStatus>> {
+  const uniqueIds = Array.from(
+    new Set(anilistIds.filter((id) => Number.isInteger(id) && id > 0)),
+  ).sort((a, b) => a - b);
+
+  if (uniqueIds.length === 0) {
+    return {};
+  }
+
+  const map: Record<number, TrackedAiringStatus> = {};
+  for (let offset = 0; offset < uniqueIds.length; offset += ANILIST_BATCH_SIZE) {
+    const chunk = uniqueIds.slice(offset, offset + ANILIST_BATCH_SIZE);
+    const items = await fetchAniListAiringStatusBatch(chunk, signal);
+    for (const item of items) {
+      map[item.anilistId] = item;
+    }
+  }
+
+  return map;
 }
 
 export function isSingleEntryAnime(media: Pick<MediaItem, 'format' | 'totalEpisodes'>): boolean {

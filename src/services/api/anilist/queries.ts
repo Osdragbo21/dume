@@ -196,3 +196,19 @@ export const BATCH_MEDIA_BY_IDS_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+export const AIRING_STATUS_BATCH_QUERY = /* GraphQL */ `
+  query AiringStatusBatch($ids: [Int], $perPage: Int) {
+    Page(page: 1, perPage: $perPage) {
+      media(id_in: $ids, isAdult: false) {
+        id
+        status
+        episodes
+        nextAiringEpisode {
+          episode
+          airingAt
+        }
+      }
+    }
+  }
+`;

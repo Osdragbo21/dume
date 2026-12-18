@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LazyMotion, domMax } from 'framer-motion';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
   return {
     ...actual,
     getWeeklySchedule: vi.fn(),
+    fetchAiringStatusBatch: vi.fn(),
   };
 });
 
@@ -98,6 +99,7 @@ function renderSchedule() {
 
 describe('SchedulePage', () => {
   const getWeeklyScheduleMock = vi.mocked(mediaService.getWeeklySchedule);
+  const fetchAiringStatusBatchMock = vi.mocked(mediaService.fetchAiringStatusBatch);
 
   beforeEach(() => {
     configureLibraryRepository(new LocalLibraryRepository(async () => null));
@@ -114,6 +116,7 @@ describe('SchedulePage', () => {
       defaultLibraryView: 'grid',
     });
     vi.clearAllMocks();
+    fetchAiringStatusBatchMock.mockResolvedValue({});
   });
 
   afterEach(() => {
@@ -275,5 +278,108 @@ describe('SchedulePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ver todos los estrenos' }));
     expect(screen.getByText('Estreno Viernes')).toBeInTheDocument();
+  });
+
+  it('muestra Mi calendario con series ACTIVE/PLANNED en emisión, progreso y estado vacío contextual', async () => {
+    // Miércoles 16 dic 2026 15:00 local
+    vi.setSystemTime(new Date(2026, 11, 16, 15, 0, 0));
+    getWeeklyScheduleMock.mockResolvedValue(makePage([]));
+
+    const watchingAnime: LibraryEntry = {
+      id: 'ANIME:501',
+      anilistId: 501,
+      malId: 501,
+      category: 'ANIME',
+      status: 'ACTIVE',
+      progress: 7,
+      progressVolumes: null,
+      watchedEpisodes: [1, 2, 3, 4, 5, 6, 7],
+      score: null,
+      isFavorite: false,
+      preferredPlatform: null,
+      notes: '',
+      startedAt: null,
+      completedAt: null,
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      deletedAt: null,
+      syncStatus: 'local',
+      snapshot: {
+        ...makeItem(50, 'ANIME', 'Mi Serie Activa', new Date(2026, 11, 16, 17, 0, 0)).media,
+        key: 'ANIME:501',
+        anilistId: 501,
+      },
+    };
+    const plannedDonghua: LibraryEntry = {
+      ...watchingAnime,
+      id: 'DONGHUA:502',
+      anilistId: 502,
+      malId: null,
+      category: 'DONGHUA',
+      status: 'PLANNED',
+      progress: 0,
+      watchedEpisodes: [],
+      snapshot: {
+        ...makeItem(51, 'DONGHUA', 'Donghua Planeado', new Date(2026, 11, 16, 14, 0, 0)).media,
+        key: 'DONGHUA:502',
+        anilistId: 502,
+      },
+    };
+
+    useLibraryStore.setState({
+      entries: {
+        [watchingAnime.id]: watchingAnime,
+        [plannedDonghua.id]: plannedDonghua,
+      },
+    });
+
+    fetchAiringStatusBatchMock.mockResolvedValue({
+      501: {
+        anilistId: 501,
+        status: 'RELEASING',
+        totalEpisodes: 24,
+        nextAiring: {
+          episode: 8,
+          airingAt: Math.floor(new Date(2026, 11, 16, 17, 30, 0).getTime() / 1000),
+        },
+      },
+      502: {
+        anilistId: 502,
+        status: 'RELEASING',
+        totalEpisodes: 12,
+        nextAiring: {
+          episode: 2,
+          airingAt: Math.floor(new Date(2026, 11, 16, 14, 30, 0).getTime() / 1000),
+        },
+      },
+    });
+
+    renderSchedule();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /Mi calendario/i })).toHaveTextContent('2');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Mi calendario/i }));
+
+    expect(screen.getByText('Mi Serie Activa')).toBeInTheDocument();
+    expect(screen.getByText('E8')).toBeInTheDocument();
+    expect(screen.getByText('Visto E7')).toBeInTheDocument();
+    expect(screen.getByText('En 2h 30m')).toBeInTheDocument();
+
+    expect(screen.getByText('Donghua Planeado')).toBeInTheDocument();
+    expect(screen.getByText('E2')).toBeInTheDocument();
+    expect(screen.getByText('Emitido recientemente')).toBeInTheDocument();
+
+    // Limpiar biblioteca -> estado vacío con CTA a Todos los estrenos
+    act(() => {
+      useLibraryStore.setState({ entries: {} });
+    });
+    expect(screen.getByText('Sin próximos estrenos en tu seguimiento')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todos los estrenos' }));
+    expect(screen.getByRole('tab', { name: 'Todos los estrenos' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });

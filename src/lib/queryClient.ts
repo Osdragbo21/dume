@@ -53,6 +53,8 @@ export const mediaQueryKeys = {
   detail: (anilistId: number) => ['media', 'detail', anilistId] as const,
   streamingLinks: (mediaKey: string) => ['media', 'streamingLinks', mediaKey] as const,
   batch: (ids: readonly number[]) => ['media', 'batch', [...ids].sort((a, b) => a - b)] as const,
+  trackedAiring: (ids: readonly number[]) =>
+    ['media', 'trackedAiring', [...ids].sort((a, b) => a - b)] as const,
   episodes: (idOrKey: number | string, page = 1) => ['media', 'episodes', idOrKey, page] as const,
   episodeDetail: (malId: number, episode: number) =>
     ['media', 'episodeDetail', malId, episode] as const,
@@ -151,6 +153,8 @@ export const queryPersistOptions: PersistQueryClientProviderProps['persistOption
   buster: 'dume-v2',
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
-      query.state.status === 'success' && query.queryKey[0] !== externalSourceQueryKeys.root[0],
+      query.state.status === 'success' &&
+      query.queryKey[0] !== externalSourceQueryKeys.root[0] &&
+      query.queryKey[1] !== 'trackedAiring',
   },
 };

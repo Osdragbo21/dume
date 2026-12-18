@@ -12,7 +12,7 @@ import type {
   MediaSummary,
   StreamingLink,
 } from '@/types/media';
-import type { AiringScheduleItem } from '@/types/schedule';
+import type { AiringScheduleItem, TrackedAiringStatus } from '@/types/schedule';
 
 const VALID_MEDIA_FORMATS: ReadonlySet<MediaFormat> = new Set([
   'TV',
@@ -538,6 +538,43 @@ export function mapAniListAiringSchedule(raw: unknown): AiringScheduleItem {
     media: buildMediaSummaryFromParsed(parsed.media),
     ...(streamingLinks.length > 0 ? { streamingLinks } : {}),
   };
+}
+
+const AniListAiringStatusItemSchema = z.object({
+  id: z.number().int().positive(),
+  status: z.string().nullish(),
+  episodes: z.number().int().nullish(),
+  nextAiringEpisode: AniListNextAiringSchema.nullish(),
+});
+
+export function mapAniListAiringStatusList(rawList: unknown): TrackedAiringStatus[] {
+  if (!Array.isArray(rawList)) {
+    return [];
+  }
+
+  const results: TrackedAiringStatus[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const parsed = AniListAiringStatusItemSchema.safeParse(item);
+    if (!parsed.success) {
+      continue;
+    }
+    results.push({
+      anilistId: parsed.data.id,
+      status: mapReleaseStatus(parsed.data.status),
+      totalEpisodes: parsed.data.episodes ?? null,
+      nextAiring: parsed.data.nextAiringEpisode
+        ? {
+            episode: parsed.data.nextAiringEpisode.episode,
+            airingAt: parsed.data.nextAiringEpisode.airingAt,
+          }
+        : null,
+    });
+  }
+
+  return results;
 }
 
 export function mapAniListStreamingEpisodesToFallback(

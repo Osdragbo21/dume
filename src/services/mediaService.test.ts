@@ -3,6 +3,7 @@ import type { MediaSummary, StreamingLink } from '@/types/media';
 import {
   ANILIST_BATCH_SIZE,
   buildInstantAniListEpisodeList,
+  fetchAiringStatusBatch,
   getEpisodeDetail,
   getMediaBatchByIds,
   getMediaEpisodes,
@@ -174,6 +175,39 @@ describe('mediaService', () => {
 
       expect(results).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('consulta fetchAiringStatusBatch en lotes de 50 deduplicando y filtrando IDs inválidos', async () => {
+      const ids = [-3, 0, 10, 10, ...Array.from({ length: 55 }, (_, i) => i + 1)];
+      const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
+        const parsed = JSON.parse(String(init?.body)) as {
+          variables: { ids: number[]; perPage: number };
+        };
+        return createJsonResponse({
+          data: {
+            Page: {
+              media: parsed.variables.ids.map((id) => ({
+                id,
+                status: 'RELEASING',
+                episodes: 12,
+                nextAiringEpisode: { episode: 4, airingAt: 1_800_000_000 + id },
+              })),
+            },
+          },
+        });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const statusMap = await fetchAiringStatusBatch(ids);
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(Object.keys(statusMap)).toHaveLength(55);
+      expect(statusMap[10]).toEqual({
+        anilistId: 10,
+        status: 'RELEASING',
+        totalEpisodes: 12,
+        nextAiring: { episode: 4, airingAt: 1_800_000_010 },
+      });
     });
   });
 

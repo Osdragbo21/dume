@@ -8,6 +8,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { ThemePreference } from '@/types/library';
 import { AccountNavButton } from './AccountNavButton';
 import { DumeMark } from './DumeMark';
+import { EpisodeAlertsBell } from './EpisodeAlertsBell';
 import { NAV_ITEMS } from './navItems';
 
 const DESKTOP_NAV_LINKS = NAV_ITEMS.filter((item) => item.to !== '/ajustes');
@@ -133,6 +134,8 @@ export function TopNavbar() {
           >
             <BookmarkCheck className="size-4.5" aria-hidden="true" />
           </NavLink>
+
+          <EpisodeAlertsBell />
 
           <button
             type="button"

@@ -1,4 +1,4 @@
-import type { MediaSummary, StreamingLink } from './media';
+import type { MediaReleaseStatus, MediaSummary, NextAiringInfo, StreamingLink } from './media';
 
 export interface AiringScheduleItem {
   scheduleId: number;
@@ -6,6 +6,13 @@ export interface AiringScheduleItem {
   airingAt: number;
   media: MediaSummary;
   streamingLinks?: StreamingLink[];
+}
+
+export interface TrackedAiringStatus {
+  anilistId: number;
+  status: MediaReleaseStatus;
+  totalEpisodes: number | null;
+  nextAiring: NextAiringInfo | null;
 }
 
 export interface WeeklyScheduleParams {

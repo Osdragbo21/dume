@@ -5,6 +5,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { ThemePreference } from '@/types/library';
 import { AccountNavButton } from './AccountNavButton';
 import { DumeMark } from './DumeMark';
+import { EpisodeAlertsBell } from './EpisodeAlertsBell';
 import { MOBILE_PRIMARY_NAV, MOBILE_SECONDARY_NAV } from './navItems';
 
 const THEME_LABELS: Record<ThemePreference, string> = {
@@ -67,6 +68,8 @@ export function MobileHeader() {
         >
           <MobileThemeIcon theme={theme} />
         </button>
+
+        <EpisodeAlertsBell compactMobile />
 
         <AccountNavButton compactMobile />
       </div>

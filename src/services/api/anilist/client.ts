@@ -15,14 +15,20 @@ import type {
   PaginatedResult,
   TrendingMediaParams,
 } from '@/types/media';
-import type { AiringScheduleItem, WeeklyScheduleParams } from '@/types/schedule';
+import type {
+  AiringScheduleItem,
+  TrackedAiringStatus,
+  WeeklyScheduleParams,
+} from '@/types/schedule';
 import {
   mapAniListAiringSchedule,
+  mapAniListAiringStatusList,
   mapAniListMediaItem,
   mapAniListMediaSummary,
   mapAniListPageInfo,
 } from './mapper';
 import {
+  AIRING_STATUS_BATCH_QUERY,
   BATCH_MEDIA_BY_IDS_QUERY,
   MEDIA_DETAIL_QUERY,
   SEARCH_MEDIA_QUERY,
@@ -388,6 +394,41 @@ export async function fetchAniListBatchByIds(
       .map((entry) => mapAniListMediaSummary(entry));
 
     results.push(...mappedChunk);
+  }
+
+  return results;
+}
+
+const AniListAiringStatusPageSchema = z.object({
+  Page: z.object({
+    media: z.array(z.unknown()).nullable(),
+  }),
+});
+
+export async function fetchAniListAiringStatusBatch(
+  ids: number[],
+  signal?: AbortSignal,
+): Promise<TrackedAiringStatus[]> {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const results: TrackedAiringStatus[] = [];
+
+  for (let offset = 0; offset < uniqueIds.length; offset += BATCH_QUERY_MAX_IDS) {
+    const chunk = uniqueIds.slice(offset, offset + BATCH_QUERY_MAX_IDS);
+    const rawData = await anilistRequest({
+      query: AIRING_STATUS_BATCH_QUERY,
+      variables: {
+        perPage: chunk.length,
+        ids: chunk,
+      },
+      signal,
+    });
+
+    const parsed = AniListAiringStatusPageSchema.parse(rawData);
+    results.push(...mapAniListAiringStatusList(parsed.Page.media ?? []));
   }
 
   return results;

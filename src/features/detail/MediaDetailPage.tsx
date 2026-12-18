@@ -1,6 +1,6 @@
 import { AlertTriangle, Compass, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { PageContainer } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -24,8 +24,16 @@ import { parseDetailAnilistId, toMediaSummary } from './detailHelpers';
 
 type DetailTab = 'overview' | 'episodes' | 'recommendations' | 'news';
 
-function MediaDetailContent({ media }: { media: MediaItem }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+function MediaDetailContent({
+  media,
+  initialTab = 'overview',
+}: {
+  media: MediaItem;
+  initialTab?: DetailTab;
+}) {
+  const [activeTab, setActiveTab] = useState<DetailTab>(() =>
+    initialTab === 'episodes' && media.category !== 'MANGA' ? 'episodes' : 'overview',
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
@@ -299,8 +307,10 @@ function MediaDetailContent({ media }: { media: MediaItem }) {
 
 export default function MediaDetailPage() {
   const { category, anilistId } = useParams<{ category: string; anilistId: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const parsedId = parseDetailAnilistId(anilistId);
+  const requestedTab: DetailTab = searchParams.get('tab') === 'episodes' ? 'episodes' : 'overview';
 
   const detailQuery = useMediaDetail(parsedId);
 
@@ -389,8 +399,9 @@ export default function MediaDetailPage() {
 
   return (
     <MediaDetailContent
-      key={`${category ?? ''}:${anilistId ?? ''}:${detailQuery.data.key}`}
+      key={`${category ?? ''}:${anilistId ?? ''}:${detailQuery.data.key}:${requestedTab}`}
       media={detailQuery.data}
+      initialTab={requestedTab}
     />
   );
 }
