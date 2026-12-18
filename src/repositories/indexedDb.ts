@@ -1,14 +1,15 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { LibraryEntry, TrackStatus } from '@/types/library';
+import type { CustomCollection, LibraryEntry, TrackStatus } from '@/types/library';
 import type { MediaCategory, MediaSummary } from '@/types/media';
 
 export const DUME_DB_NAME = 'dume-db';
-export const DUME_DB_VERSION = 1;
+export const DUME_DB_VERSION = 2;
 
 export const DUME_STORES = {
   QUERY_CACHE: 'query_cache',
   LIBRARY_ENTRIES: 'library_entries',
   MEDIA_SNAPSHOTS: 'media_snapshots',
+  CUSTOM_COLLECTIONS: 'custom_collections',
 } as const;
 
 export interface DumeDbSchema extends DBSchema {
@@ -28,6 +29,13 @@ export interface DumeDbSchema extends DBSchema {
   media_snapshots: {
     key: string;
     value: MediaSummary;
+  };
+  custom_collections: {
+    key: string;
+    value: CustomCollection;
+    indexes: {
+      'by-updatedAt': string;
+    };
   };
 }
 
@@ -62,6 +70,13 @@ export async function getDumeDb(): Promise<IDBPDatabase<DumeDbSchema> | null> {
           db.createObjectStore(DUME_STORES.MEDIA_SNAPSHOTS, {
             keyPath: 'key',
           });
+        }
+
+        if (!db.objectStoreNames.contains(DUME_STORES.CUSTOM_COLLECTIONS)) {
+          const collectionsStore = db.createObjectStore(DUME_STORES.CUSTOM_COLLECTIONS, {
+            keyPath: 'id',
+          });
+          collectionsStore.createIndex('by-updatedAt', 'updatedAt');
         }
       },
       blocked() {

@@ -4,6 +4,7 @@ import {
   countPendingEntries,
   isNavigatorOnline,
   loadUserSyncMetadata,
+  pushLocalCollectionsToCloud,
   pushLocalEntriesToCloud,
   runCloudSync,
 } from '@/services/syncService';
@@ -22,6 +23,7 @@ export interface SyncState {
   isApplyingRemote: boolean;
   syncNow: (options?: { forceFull?: boolean }) => Promise<void>;
   pushEntryIds: (entryIds: string[]) => Promise<void>;
+  pushCollections: () => Promise<void>;
   pushPreferences: (preferences: UserPreferences, updatedAt: string) => Promise<void>;
   refreshPendingCount: () => Promise<void>;
   resetSyncState: () => void;
@@ -81,6 +83,9 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
           if (result.appliedLocalEntries.length > 0) {
             useLibraryStore.getState().applySyncedEntries(result.appliedLocalEntries);
           }
+          if (result.appliedLocalCollections.length > 0) {
+            useLibraryStore.getState().applySyncedCollections(result.appliedLocalCollections);
+          }
           if (result.appliedPreferences) {
             usePreferencesStore
               .getState()
@@ -136,6 +141,35 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
     try {
       if (result.updatedEntries.length > 0) {
         useLibraryStore.getState().applySyncedEntries(result.updatedEntries);
+      }
+    } finally {
+      set({ isApplyingRemote: false });
+    }
+
+    set((state) => ({
+      status: result.status,
+      pendingCount: result.pendingCount,
+      lastSyncedAt: result.status === 'synced' ? new Date().toISOString() : state.lastSyncedAt,
+      error: null,
+    }));
+  },
+
+  pushCollections: async () => {
+    const user = useAuthStore.getState().user;
+    if (!user || get().isApplyingRemote) {
+      return;
+    }
+
+    const result = await pushLocalCollectionsToCloud({
+      uid: user.uid,
+      localRepo: getActiveLibraryRepository(),
+      cloudRepo: activeCloudRepo,
+    });
+
+    set({ isApplyingRemote: true });
+    try {
+      if (result.updatedCollections.length > 0) {
+        useLibraryStore.getState().applySyncedCollections(result.updatedCollections);
       }
     } finally {
       set({ isApplyingRemote: false });

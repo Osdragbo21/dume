@@ -117,9 +117,9 @@ describe('LibraryEditModal focus management', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('');
+      expect(document.activeElement).toBe(trigger);
     });
-    expect(document.body.style.overflow).toBe('');
-    expect(document.activeElement).toBe(trigger);
   });
 
   it('no falla si el botón disparador ya fue desmontado al cerrar el modal', async () => {
@@ -134,7 +134,7 @@ describe('LibraryEditModal focus management', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('');
     });
-    expect(document.body.style.overflow).toBe('');
   });
 });

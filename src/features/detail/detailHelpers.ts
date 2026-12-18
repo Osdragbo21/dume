@@ -61,6 +61,7 @@ export function toMediaSummary(media: MediaItem): MediaSummary {
     averageScore: media.averageScore,
     totalEpisodes: media.totalEpisodes,
     totalChapters: media.totalChapters,
+    durationMinutes: media.durationMinutes ?? null,
     nextAiring: media.nextAiring,
   };
 }

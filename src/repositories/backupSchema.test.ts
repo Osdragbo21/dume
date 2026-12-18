@@ -80,7 +80,7 @@ describe('backupSchema', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.data).toEqual(payload);
+      expect(result.data).toEqual({ ...payload, collections: [] });
     }
   });
 
@@ -159,6 +159,56 @@ describe('backupSchema', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.preferences.autoTranslateSynopsis).toBe(false);
+      expect(result.data.collections).toEqual([]);
+    }
+  });
+
+  it('valida colecciones en respaldos JSON y rechaza nombres vacíos o > 40 caracteres', () => {
+    const validWithCollections = parseBackupJson(
+      JSON.stringify(
+        makeValidPayload({
+          collections: [
+            {
+              id: 'col-1',
+              name: '  Maratón Invierno  ',
+              description: 'Series cortas',
+              accent: 'jade',
+              mediaKeys: ['DONGHUA:101', 'DONGHUA:101'],
+              createdAt: '2026-11-01T00:00:00.000Z',
+              updatedAt: '2026-11-02T00:00:00.000Z',
+              deletedAt: null,
+              syncStatus: 'local',
+            },
+          ],
+        }),
+      ),
+    );
+
+    expect(validWithCollections.ok).toBe(true);
+    if (validWithCollections.ok) {
+      expect(validWithCollections.data.collections?.[0]?.name).toBe('Maratón Invierno');
+      expect(validWithCollections.data.collections?.[0]?.mediaKeys).toEqual(['DONGHUA:101']);
+    }
+
+    const tooLongResult = validateBackupPayload(
+      makeValidPayload({
+        collections: [
+          {
+            id: 'col-bad',
+            name: 'Nombre excesivamente largo para una colección personalizada en Dume',
+            mediaKeys: [],
+            createdAt: '2026-11-01T00:00:00.000Z',
+            updatedAt: '2026-11-02T00:00:00.000Z',
+            deletedAt: null,
+            syncStatus: 'local',
+          },
+        ],
+      }),
+    );
+
+    expect(tooLongResult.ok).toBe(false);
+    if (!tooLongResult.ok) {
+      expect(tooLongResult.issues.some((issue) => issue.includes('collections'))).toBe(true);
     }
   });
 });

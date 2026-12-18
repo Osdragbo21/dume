@@ -45,6 +45,7 @@ describe('useLibraryStore', () => {
     configureLibraryRepository(repo);
     useLibraryStore.setState({
       entries: {},
+      collections: {},
       isHydrated: false,
       isLoading: false,
       error: null,
@@ -180,6 +181,11 @@ describe('useLibraryStore', () => {
       upsertEntry: vi.fn().mockRejectedValue(new Error('Fallo de escritura en IndexedDB')),
       deleteEntry: () => repo.deleteEntry(media.key),
       bulkUpsert: (entries) => repo.bulkUpsert(entries),
+      listCollections: (options) => repo.listCollections(options),
+      upsertCollection: (collection) => repo.upsertCollection(collection),
+      deleteCollection: (id, deletedAt) => repo.deleteCollection(id, deletedAt),
+      bulkUpsertCollections: (collections, options) =>
+        repo.bulkUpsertCollections(collections, options),
       exportBackup: (prefs) => repo.exportBackup(prefs),
       importBackup: (payload, opts) => repo.importBackup(payload, opts),
     };
@@ -193,5 +199,39 @@ describe('useLibraryStore', () => {
     expect(useLibraryStore.getState().error).toContain('IndexedDB');
 
     resetLibraryRepository();
+  });
+
+  it('soporta CRUD de colecciones, impide nombres duplicados y limpia referencias al eliminar obras', async () => {
+    const media = makeAnimeSummary({ anilistId: 700, key: 'ANIME:700' });
+    await useLibraryStore.getState().upsertMediaEntry({ media, status: 'ACTIVE' });
+
+    const created = await useLibraryStore.getState().createCollection({
+      name: 'Top Invierno',
+      accent: 'jade',
+      mediaKeys: [media.key],
+    });
+    expect(created.mediaKeys).toEqual(['ANIME:700']);
+
+    await expect(
+      useLibraryStore.getState().createCollection({ name: '  top invierno ' }),
+    ).rejects.toThrow('Ya existe una colección con ese nombre.');
+
+    const updated = await useLibraryStore
+      .getState()
+      .updateCollection(created.id, { name: 'Top 2026', description: 'Imprescindibles' });
+    expect(updated?.name).toBe('Top 2026');
+
+    const prevUpdatedAt = updated?.updatedAt;
+    await useLibraryStore.getState().removeEntry(media.key);
+    expect(useLibraryStore.getState().collections[created.id]?.mediaKeys).toEqual([]);
+    expect(useLibraryStore.getState().collections[created.id]?.updatedAt).toBeDefined();
+    expect(prevUpdatedAt).toBeDefined();
+
+    await useLibraryStore.getState().toggleMediaInCollection(created.id, 'ANIME:701');
+    expect(useLibraryStore.getState().collections[created.id]?.mediaKeys).toEqual(['ANIME:701']);
+
+    await useLibraryStore.getState().deleteCollection(created.id);
+    expect(useLibraryStore.getState().collections[created.id]).toBeUndefined();
+    expect(await repo.listCollections({ includeDeleted: false })).toEqual([]);
   });
 });

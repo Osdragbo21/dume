@@ -1,6 +1,6 @@
 import { getPreferredTitle } from '@/lib/media';
 import { getMediaTotalCount } from '@/stores/useLibraryStore';
-import type { LibraryEntry, TitleLanguage, TrackStatus } from '@/types/library';
+import type { CustomCollection, LibraryEntry, TitleLanguage, TrackStatus } from '@/types/library';
 import type { MediaCategory } from '@/types/media';
 
 export type LibraryCategoryTab = 'ALL' | MediaCategory;
@@ -73,6 +73,21 @@ export interface FilterLibraryOptions {
   query: string;
   sort: LibrarySortOption;
   titleLanguage: TitleLanguage;
+  collectionMediaKeys?: ReadonlySet<string> | null;
+}
+
+export function countActiveCollectionItems(
+  collection: CustomCollection,
+  entriesById: Record<string, LibraryEntry>,
+): number {
+  let count = 0;
+  for (const mediaKey of collection.mediaKeys) {
+    const entry = entriesById[mediaKey];
+    if (entry && entry.deletedAt === null) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function filterAndSortLibraryEntries(
@@ -82,6 +97,12 @@ export function filterAndSortLibraryEntries(
   const normalizedQuery = options.query.trim().toLowerCase();
 
   const filtered = entries.filter((entry) => {
+    if (entry.deletedAt !== null) {
+      return false;
+    }
+    if (options.collectionMediaKeys && !options.collectionMediaKeys.has(entry.id)) {
+      return false;
+    }
     if (options.category !== 'ALL' && entry.category !== options.category) {
       return false;
     }

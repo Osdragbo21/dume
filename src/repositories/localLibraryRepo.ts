@@ -1,5 +1,10 @@
 import type { IDBPDatabase } from 'idb';
-import type { BackupPayload, LibraryEntry, UserPreferences } from '@/types/library';
+import type {
+  BackupPayload,
+  CustomCollection,
+  LibraryEntry,
+  UserPreferences,
+} from '@/types/library';
 import type { MediaSummary } from '@/types/media';
 import { validateBackupPayload } from './backupSchema';
 import { DUME_STORES, type DumeDbSchema, getDumeDb } from './indexedDb';
@@ -9,6 +14,7 @@ import type {
   ImportBackupOptions,
   ImportBackupResult,
   LibraryRepository,
+  ListCollectionsOptions,
   ListEntriesOptions,
 } from './types';
 
@@ -21,6 +27,14 @@ function nowUtcIso(): string {
 function parseTimestampMs(iso: string): number {
   const parsed = Date.parse(iso);
   return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function normalizeCollectionName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function dedupeStrings(values: readonly string[]): string[] {
+  return Array.from(new Set(values));
 }
 
 function filterAndSortEntries(
@@ -45,10 +59,22 @@ function filterAndSortEntries(
     .sort((a, b) => parseTimestampMs(b.updatedAt) - parseTimestampMs(a.updatedAt));
 }
 
+function filterAndSortCollections(
+  allCollections: CustomCollection[],
+  options: ListCollectionsOptions = {},
+): CustomCollection[] {
+  const { includeDeleted = false } = options;
+
+  return allCollections
+    .filter((collection) => includeDeleted || collection.deletedAt === null)
+    .sort((a, b) => parseTimestampMs(a.createdAt) - parseTimestampMs(b.createdAt));
+}
+
 export class LocalLibraryRepository implements LibraryRepository {
   private readonly dbProvider: DumeDbProvider;
   private readonly fallbackEntries = new Map<string, LibraryEntry>();
   private readonly fallbackSnapshots = new Map<string, MediaSummary>();
+  private readonly fallbackCollections = new Map<string, CustomCollection>();
 
   constructor(dbProvider: DumeDbProvider = getDumeDb) {
     this.dbProvider = dbProvider;
@@ -127,24 +153,125 @@ export class LocalLibraryRepository implements LibraryRepository {
       syncStatus: existing.syncStatus === 'synced' ? 'pending' : 'local',
     };
 
+    const existingCollections = await this.listCollections({ includeDeleted: true });
+    const cleanedCollections: CustomCollection[] = [];
+    for (const collection of existingCollections) {
+      if (!collection.mediaKeys.includes(id)) {
+        continue;
+      }
+      cleanedCollections.push({
+        ...collection,
+        mediaKeys: collection.mediaKeys.filter((key) => key !== id),
+        updatedAt: timestamp,
+        syncStatus: collection.syncStatus === 'synced' ? 'pending' : 'local',
+      });
+    }
+
     const db = await this.dbProvider();
     if (!db) {
       this.fallbackEntries.set(softDeletedEntry.id, softDeletedEntry);
+      for (const collection of cleanedCollections) {
+        this.fallbackCollections.set(collection.id, collection);
+      }
       return softDeletedEntry;
     }
 
-    const tx = db.transaction(DUME_STORES.LIBRARY_ENTRIES, 'readwrite');
-    await Promise.all([tx.objectStore(DUME_STORES.LIBRARY_ENTRIES).put(softDeletedEntry), tx.done]);
+    const stores =
+      cleanedCollections.length > 0
+        ? [DUME_STORES.LIBRARY_ENTRIES, DUME_STORES.CUSTOM_COLLECTIONS]
+        : [DUME_STORES.LIBRARY_ENTRIES];
+    const tx = db.transaction(stores, 'readwrite');
+    const writes: Promise<unknown>[] = [
+      tx.objectStore(DUME_STORES.LIBRARY_ENTRIES).put(softDeletedEntry),
+    ];
+    if (cleanedCollections.length > 0) {
+      const colStore = tx.objectStore(DUME_STORES.CUSTOM_COLLECTIONS);
+      for (const collection of cleanedCollections) {
+        writes.push(colStore.put(collection));
+      }
+    }
+    await Promise.all([...writes, tx.done]);
 
     return softDeletedEntry;
   }
 
+  async listCollections(options: ListCollectionsOptions = {}): Promise<CustomCollection[]> {
+    const db = await this.dbProvider();
+    if (!db) {
+      return filterAndSortCollections(Array.from(this.fallbackCollections.values()), options);
+    }
+
+    const allCollections = await db.getAll(DUME_STORES.CUSTOM_COLLECTIONS);
+    return filterAndSortCollections(allCollections, options);
+  }
+
+  async upsertCollection(collection: CustomCollection): Promise<CustomCollection> {
+    const timestamp = nowUtcIso();
+    const normalizedCollection: CustomCollection = {
+      ...collection,
+      name: collection.name.trim(),
+      description: collection.description?.trim() || undefined,
+      mediaKeys: dedupeStrings(collection.mediaKeys),
+      createdAt: collection.createdAt || timestamp,
+      updatedAt: timestamp,
+    };
+
+    await this.writeCollections([normalizedCollection]);
+    return normalizedCollection;
+  }
+
+  async bulkUpsertCollections(
+    collections: CustomCollection[],
+    options: BulkUpsertOptions = {},
+  ): Promise<CustomCollection[]> {
+    if (collections.length === 0) {
+      return [];
+    }
+
+    const timestamp = nowUtcIso();
+    const preserveUpdatedAt = Boolean(options.preserveUpdatedAt);
+    const normalizedCollections = collections.map((collection) => ({
+      ...collection,
+      name: collection.name.trim(),
+      description: collection.description?.trim() || undefined,
+      mediaKeys: dedupeStrings(collection.mediaKeys),
+      createdAt: collection.createdAt || timestamp,
+      updatedAt: preserveUpdatedAt && collection.updatedAt ? collection.updatedAt : timestamp,
+    }));
+
+    await this.writeCollections(normalizedCollections);
+    return normalizedCollections;
+  }
+
+  async deleteCollection(id: string, deletedAt?: string): Promise<CustomCollection | null> {
+    const all = await this.listCollections({ includeDeleted: true });
+    const existing = all.find((collection) => collection.id === id) ?? null;
+    if (!existing) {
+      return null;
+    }
+
+    const timestamp = deletedAt ?? nowUtcIso();
+    const softDeleted: CustomCollection = {
+      ...existing,
+      deletedAt: timestamp,
+      updatedAt: timestamp,
+      syncStatus: existing.syncStatus === 'synced' ? 'pending' : 'local',
+    };
+
+    await this.writeCollections([softDeleted]);
+    return softDeleted;
+  }
+
   async exportBackup(preferences: UserPreferences): Promise<BackupPayload> {
-    const entries = await this.listEntries({ includeDeleted: false });
+    const [entries, collections] = await Promise.all([
+      this.listEntries({ includeDeleted: false }),
+      this.listCollections({ includeDeleted: false }),
+    ]);
     return {
       schemaVersion: 1,
       exportedAt: nowUtcIso(),
       entries,
+      collections,
       preferences,
     };
   }
@@ -159,31 +286,42 @@ export class LocalLibraryRepository implements LibraryRepository {
     }
 
     const validated = validation.data;
+    const incomingCollections = validated.collections ?? [];
     const strategy = options.strategy ?? 'merge';
 
     let imported = 0;
     let updated = 0;
     let skipped = 0;
+    let collectionsImported = 0;
+    let collectionsUpdated = 0;
 
     if (strategy === 'replace') {
-      await this.writeEntriesWithSnapshots(validated.entries, true);
+      await Promise.all([
+        this.writeEntriesWithSnapshots(validated.entries, true),
+        this.writeCollections(incomingCollections, true),
+      ]);
       imported = validated.entries.length;
+      collectionsImported = incomingCollections.length;
     } else {
-      const existingEntries = await this.listEntries({ includeDeleted: true });
+      const [existingEntries, existingCollections] = await Promise.all([
+        this.listEntries({ includeDeleted: true }),
+        this.listCollections({ includeDeleted: true }),
+      ]);
+
       const existingById = new Map(existingEntries.map((entry) => [entry.id, entry]));
-      const toWrite: LibraryEntry[] = [];
+      const toWriteEntries: LibraryEntry[] = [];
 
       for (const incoming of validated.entries) {
         const existing = existingById.get(incoming.id);
         if (!existing) {
-          toWrite.push(incoming);
+          toWriteEntries.push(incoming);
           existingById.set(incoming.id, incoming);
           imported += 1;
           continue;
         }
 
         if (parseTimestampMs(incoming.updatedAt) > parseTimestampMs(existing.updatedAt)) {
-          toWrite.push(incoming);
+          toWriteEntries.push(incoming);
           existingById.set(incoming.id, incoming);
           updated += 1;
         } else {
@@ -191,8 +329,70 @@ export class LocalLibraryRepository implements LibraryRepository {
         }
       }
 
-      if (toWrite.length > 0) {
-        await this.writeEntriesWithSnapshots(toWrite);
+      if (toWriteEntries.length > 0) {
+        await this.writeEntriesWithSnapshots(toWriteEntries);
+      }
+
+      const existingColById = new Map(existingCollections.map((col) => [col.id, col]));
+      const activeColByName = new Map<string, CustomCollection>();
+      for (const col of existingCollections) {
+        if (col.deletedAt === null) {
+          activeColByName.set(normalizeCollectionName(col.name), col);
+        }
+      }
+
+      const toWriteCollections = new Map<string, CustomCollection>();
+
+      for (const incoming of incomingCollections) {
+        const existingByColId = existingColById.get(incoming.id);
+        if (existingByColId) {
+          if (parseTimestampMs(incoming.updatedAt) > parseTimestampMs(existingByColId.updatedAt)) {
+            toWriteCollections.set(incoming.id, incoming);
+            existingColById.set(incoming.id, incoming);
+            if (incoming.deletedAt === null) {
+              activeColByName.set(normalizeCollectionName(incoming.name), incoming);
+            }
+            collectionsUpdated += 1;
+          }
+          continue;
+        }
+
+        const normalizedName = normalizeCollectionName(incoming.name);
+        const matchingByName =
+          incoming.deletedAt === null ? activeColByName.get(normalizedName) : undefined;
+        if (matchingByName) {
+          const incomingIsNewer =
+            parseTimestampMs(incoming.updatedAt) > parseTimestampMs(matchingByName.updatedAt);
+          const mergedCollection: CustomCollection = {
+            ...(incomingIsNewer ? incoming : matchingByName),
+            id: matchingByName.id,
+            createdAt:
+              parseTimestampMs(matchingByName.createdAt) <= parseTimestampMs(incoming.createdAt)
+                ? matchingByName.createdAt
+                : incoming.createdAt,
+            updatedAt: incomingIsNewer ? incoming.updatedAt : matchingByName.updatedAt,
+            mediaKeys: dedupeStrings([...matchingByName.mediaKeys, ...incoming.mediaKeys]),
+            deletedAt: null,
+            syncStatus:
+              matchingByName.syncStatus === 'synced' ? 'pending' : matchingByName.syncStatus,
+          };
+          toWriteCollections.set(mergedCollection.id, mergedCollection);
+          existingColById.set(mergedCollection.id, mergedCollection);
+          activeColByName.set(normalizedName, mergedCollection);
+          collectionsUpdated += 1;
+          continue;
+        }
+
+        toWriteCollections.set(incoming.id, incoming);
+        existingColById.set(incoming.id, incoming);
+        if (incoming.deletedAt === null) {
+          activeColByName.set(normalizedName, incoming);
+        }
+        collectionsImported += 1;
+      }
+
+      if (toWriteCollections.size > 0) {
+        await this.writeCollections(Array.from(toWriteCollections.values()));
       }
     }
 
@@ -203,6 +403,8 @@ export class LocalLibraryRepository implements LibraryRepository {
       updated,
       skipped,
       totalActive: activeEntries.length,
+      collectionsImported,
+      collectionsUpdated,
       preferences: validated.preferences,
     };
   }
@@ -239,6 +441,31 @@ export class LocalLibraryRepository implements LibraryRepository {
       ...entries.flatMap((entry) => [entryStore.put(entry), snapshotStore.put(entry.snapshot)]),
       tx.done,
     ]);
+  }
+
+  private async writeCollections(
+    collections: CustomCollection[],
+    clearFirst = false,
+  ): Promise<void> {
+    const db = await this.dbProvider();
+    if (!db) {
+      if (clearFirst) {
+        this.fallbackCollections.clear();
+      }
+      for (const collection of collections) {
+        this.fallbackCollections.set(collection.id, collection);
+      }
+      return;
+    }
+
+    const tx = db.transaction(DUME_STORES.CUSTOM_COLLECTIONS, 'readwrite');
+    const colStore = tx.objectStore(DUME_STORES.CUSTOM_COLLECTIONS);
+
+    if (clearFirst) {
+      await colStore.clear();
+    }
+
+    await Promise.all([...collections.map((collection) => colStore.put(collection)), tx.done]);
   }
 }
 

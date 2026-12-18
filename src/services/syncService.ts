@@ -1,6 +1,10 @@
-import type { CloudSyncRepository, RemotePreferencesDoc } from '@/repositories/firestoreSyncRepo';
+import type {
+  CloudSyncRepository,
+  RemoteCollectionsDoc,
+  RemotePreferencesDoc,
+} from '@/repositories/firestoreSyncRepo';
 import type { LibraryRepository } from '@/repositories/types';
-import type { LibraryEntry, UserPreferences } from '@/types/library';
+import type { CustomCollection, LibraryEntry, UserPreferences } from '@/types/library';
 
 export const INCREMENTAL_SYNC_SKEW_MS = 2 * 60 * 1000;
 export const SYNC_META_STORAGE_PREFIX = 'dume:sync:meta:';
@@ -17,6 +21,13 @@ export interface MergeLibraryResult {
   toWriteLocal: LibraryEntry[];
   toPushRemote: LibraryEntry[];
   toMarkSyncedLocal: LibraryEntry[];
+}
+
+export interface MergeCollectionsResult {
+  mergedAll: CustomCollection[];
+  toWriteLocal: CustomCollection[];
+  shouldPushRemote: boolean;
+  updatedAt: string;
 }
 
 export interface LocalPreferencesSnapshot {
@@ -44,6 +55,7 @@ export interface RunCloudSyncResult {
   lastSyncedAt: string | null;
   pendingCount: number;
   appliedLocalEntries: LibraryEntry[];
+  appliedLocalCollections: CustomCollection[];
   appliedPreferences: { preferences: UserPreferences; updatedAt: string } | null;
 }
 
@@ -163,6 +175,90 @@ export function mergeLibraryEntriesLWW(
   };
 }
 
+/**
+ * Bidirectional per-collection Last-Write-Wins merge over custom collections,
+ * safely leaving accounts without `settings/collections` untouched when local has none.
+ */
+export function mergeCollectionsLWW(
+  localCollections: readonly CustomCollection[],
+  remoteDoc: RemoteCollectionsDoc | null,
+  fallbackNowIso = new Date().toISOString(),
+): MergeCollectionsResult {
+  const remoteCollections = remoteDoc?.collections ?? [];
+  if (!remoteDoc && localCollections.length === 0) {
+    return {
+      mergedAll: [],
+      toWriteLocal: [],
+      shouldPushRemote: false,
+      updatedAt: fallbackNowIso,
+    };
+  }
+
+  const localById = new Map(localCollections.map((col) => [col.id, col]));
+  const remoteById = new Map(remoteCollections.map((col) => [col.id, col]));
+
+  const mergedAll: CustomCollection[] = [];
+  const toWriteLocal: CustomCollection[] = [];
+  let shouldPushRemote = false;
+
+  for (const remote of remoteCollections) {
+    const local = localById.get(remote.id);
+    if (!local) {
+      const syncedRemote: CustomCollection = { ...remote, syncStatus: 'synced' };
+      mergedAll.push(syncedRemote);
+      toWriteLocal.push(syncedRemote);
+      continue;
+    }
+
+    const remoteMs = parseTimestampSafe(remote.updatedAt);
+    const localMs = parseTimestampSafe(local.updatedAt);
+
+    if (remoteMs > localMs) {
+      const syncedRemote: CustomCollection = { ...remote, syncStatus: 'synced' };
+      mergedAll.push(syncedRemote);
+      toWriteLocal.push(syncedRemote);
+    } else if (localMs > remoteMs) {
+      const syncedLocal: CustomCollection = { ...local, syncStatus: 'synced' };
+      mergedAll.push(syncedLocal);
+      shouldPushRemote = true;
+      if (local.syncStatus !== 'synced') {
+        toWriteLocal.push(syncedLocal);
+      }
+    } else {
+      const syncedLocal: CustomCollection = { ...local, syncStatus: 'synced' };
+      mergedAll.push(syncedLocal);
+      if (local.syncStatus !== 'synced') {
+        toWriteLocal.push(syncedLocal);
+      }
+    }
+  }
+
+  for (const local of localCollections) {
+    if (remoteById.has(local.id)) {
+      continue;
+    }
+    const syncedLocal: CustomCollection = { ...local, syncStatus: 'synced' };
+    mergedAll.push(syncedLocal);
+    shouldPushRemote = true;
+    if (local.syncStatus !== 'synced') {
+      toWriteLocal.push(syncedLocal);
+    }
+  }
+
+  const updatedAt = resolveMaxIsoTimestamp([
+    remoteDoc?.updatedAt ?? null,
+    ...mergedAll.map((col) => col.updatedAt),
+    fallbackNowIso,
+  ]);
+
+  return {
+    mergedAll,
+    toWriteLocal,
+    shouldPushRemote,
+    updatedAt,
+  };
+}
+
 export function mergePreferencesLWW(
   local: LocalPreferencesSnapshot,
   remote: RemotePreferencesDoc | null,
@@ -222,13 +318,18 @@ function resolveMaxIsoTimestamp(candidates: ReadonlyArray<string | null | undefi
 }
 
 export async function countPendingEntries(localRepo: LibraryRepository): Promise<number> {
-  const allEntries = await localRepo.listEntries({ includeDeleted: true });
-  return allEntries.filter((entry) => entry.syncStatus !== 'synced').length;
+  const [allEntries, allCollections] = await Promise.all([
+    localRepo.listEntries({ includeDeleted: true }),
+    localRepo.listCollections({ includeDeleted: true }),
+  ]);
+  const pendingEntries = allEntries.filter((entry) => entry.syncStatus !== 'synced').length;
+  const pendingCollections = allCollections.filter((col) => col.syncStatus !== 'synced').length;
+  return pendingEntries + pendingCollections;
 }
 
 /**
- * Executes a full or incremental Last-Write-Wins cloud sync for library entries and preferences.
- * Never reads or uploads `query_cache`.
+ * Executes a full or incremental Last-Write-Wins cloud sync for library entries,
+ * custom collections, and preferences. Never reads or uploads `query_cache`.
  */
 export async function runCloudSync({
   uid,
@@ -248,6 +349,7 @@ export async function runCloudSync({
       lastSyncedAt: meta.lastSyncedAt,
       pendingCount,
       appliedLocalEntries: [],
+      appliedLocalCollections: [],
       appliedPreferences: null,
     };
   }
@@ -255,11 +357,14 @@ export async function runCloudSync({
   const cursor = forceFull ? null : computeIncrementalCursor(meta.lastSyncedAt);
   const isIncremental = cursor !== null;
 
-  const [localEntries, remoteEntries, remotePrefs] = await Promise.all([
-    localRepo.listEntries({ includeDeleted: true }),
-    cloudRepo.fetchEntries(uid, { updatedAfter: cursor }),
-    cloudRepo.fetchPreferences(uid),
-  ]);
+  const [localEntries, remoteEntries, localCollections, remoteCollections, remotePrefs] =
+    await Promise.all([
+      localRepo.listEntries({ includeDeleted: true }),
+      cloudRepo.fetchEntries(uid, { updatedAfter: cursor }),
+      localRepo.listCollections({ includeDeleted: true }),
+      cloudRepo.fetchCollections(uid),
+      cloudRepo.fetchPreferences(uid),
+    ]);
 
   const mergeResult = mergeLibraryEntriesLWW(localEntries, remoteEntries, { isIncremental });
 
@@ -276,6 +381,21 @@ export async function runCloudSync({
   const persistedLocal =
     localUpdates.length > 0
       ? await localRepo.bulkUpsert(localUpdates, { preserveUpdatedAt: true })
+      : [];
+
+  const collectionsMerge = mergeCollectionsLWW(localCollections, remoteCollections, nowIso);
+  if (collectionsMerge.shouldPushRemote) {
+    await cloudRepo.upsertCollections(uid, {
+      collections: collectionsMerge.mergedAll,
+      updatedAt: collectionsMerge.updatedAt,
+    });
+  }
+
+  const persistedCollections =
+    collectionsMerge.toWriteLocal.length > 0
+      ? await localRepo.bulkUpsertCollections(collectionsMerge.toWriteLocal, {
+          preserveUpdatedAt: true,
+        })
       : [];
 
   const prefsDecision = mergePreferencesLWW(localPreferences, remotePrefs, nowIso);
@@ -298,6 +418,8 @@ export async function runCloudSync({
     nowIso,
     ...remoteEntries.map((entry) => entry.updatedAt),
     ...mergeResult.toPushRemote.map((entry) => entry.updatedAt),
+    collectionsMerge.shouldPushRemote ? collectionsMerge.updatedAt : null,
+    remoteCollections?.updatedAt ?? null,
     appliedPreferences?.updatedAt ?? null,
   ]);
 
@@ -308,6 +430,7 @@ export async function runCloudSync({
     lastSyncedAt: nextLastSyncedAt,
     pendingCount: 0,
     appliedLocalEntries: persistedLocal,
+    appliedLocalCollections: persistedCollections,
     appliedPreferences,
   };
 }
@@ -377,5 +500,87 @@ export async function pushLocalEntriesToCloud({
     const updatedEntries = await localRepo.bulkUpsert(pendingEntries, { preserveUpdatedAt: true });
     const pendingCount = await countPendingEntries(localRepo);
     return { status: 'pending', updatedEntries, pendingCount };
+  }
+}
+
+export interface PushLocalCollectionsParams {
+  uid: string;
+  localRepo: LibraryRepository;
+  cloudRepo: CloudSyncRepository;
+  isOnline?: boolean;
+  nowIso?: string;
+}
+
+export async function pushLocalCollectionsToCloud({
+  uid,
+  localRepo,
+  cloudRepo,
+  isOnline = isNavigatorOnline(),
+  nowIso = new Date().toISOString(),
+}: PushLocalCollectionsParams): Promise<{
+  status: 'synced' | 'pending';
+  updatedCollections: CustomCollection[];
+  pendingCount: number;
+}> {
+  const allCollections = await localRepo.listCollections({ includeDeleted: true });
+  const unsynced = allCollections.filter((col) => col.syncStatus !== 'synced');
+
+  if (allCollections.length === 0) {
+    const pendingCount = await countPendingEntries(localRepo);
+    return {
+      status: pendingCount > 0 ? 'pending' : 'synced',
+      updatedCollections: [],
+      pendingCount,
+    };
+  }
+
+  if (!isOnline) {
+    const updatedCollections =
+      unsynced.length > 0
+        ? await localRepo.bulkUpsertCollections(
+            unsynced.map((col) => ({ ...col, syncStatus: 'pending' as const })),
+            { preserveUpdatedAt: true },
+          )
+        : [];
+    const pendingCount = await countPendingEntries(localRepo);
+    return { status: 'pending', updatedCollections, pendingCount };
+  }
+
+  try {
+    const updatedAt = resolveMaxIsoTimestamp([
+      ...allCollections.map((col) => col.updatedAt),
+      nowIso,
+    ]);
+    const syncedPayload = allCollections.map((col) => ({
+      ...col,
+      syncStatus: 'synced' as const,
+    }));
+    await cloudRepo.upsertCollections(uid, {
+      collections: syncedPayload,
+      updatedAt,
+    });
+    const updatedCollections =
+      unsynced.length > 0
+        ? await localRepo.bulkUpsertCollections(
+            unsynced.map((col) => ({ ...col, syncStatus: 'synced' as const })),
+            { preserveUpdatedAt: true },
+          )
+        : [];
+    const pendingCount = await countPendingEntries(localRepo);
+    return {
+      status: pendingCount > 0 ? 'pending' : 'synced',
+      updatedCollections,
+      pendingCount,
+    };
+  } catch {
+    const updatedCollections =
+      unsynced.length > 0
+        ? await localRepo.bulkUpsertCollections(
+            unsynced.map((col) => ({ ...col, syncStatus: 'pending' as const })),
+            { preserveUpdatedAt: true },
+          )
+        : [];
+    const pendingCount = await countPendingEntries(localRepo);
+    return { status: 'pending', updatedCollections, pendingCount };
   }
 }

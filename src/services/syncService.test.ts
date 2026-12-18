@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CloudSyncRepository, stripUndefinedDeep } from '@/repositories/firestoreSyncRepo';
+import type { CloudSyncRepository, RemoteCollectionsDoc } from '@/repositories/firestoreSyncRepo';
+import { stripUndefinedDeep } from '@/repositories/firestoreSyncRepo';
 import { LocalLibraryRepository } from '@/repositories/localLibraryRepo';
-import type { LibraryEntry, UserPreferences } from '@/types/library';
+import type { CustomCollection, LibraryEntry, UserPreferences } from '@/types/library';
 import {
   INCREMENTAL_SYNC_SKEW_MS,
   computeIncrementalCursor,
+  mergeCollectionsLWW,
   mergeLibraryEntriesLWW,
+  pushLocalCollectionsToCloud,
   pushLocalEntriesToCloud,
   runCloudSync,
 } from './syncService';
@@ -138,6 +141,7 @@ describe('syncService (Last-Write-Wins & incremental)', () => {
     const localRepo = new LocalLibraryRepository(async () => null);
     const remoteEntriesMap = new Map<string, LibraryEntry>();
     let remotePrefs: { preferences: UserPreferences; updatedAt: string } | null = null;
+    let remoteCollections: RemoteCollectionsDoc | null = null;
 
     const fetchEntriesMock = vi.fn<CloudSyncRepository['fetchEntries']>(
       async (_uid, options = {}) => {
@@ -160,6 +164,10 @@ describe('syncService (Last-Write-Wins & incremental)', () => {
       fetchPreferences: vi.fn(async () => remotePrefs),
       upsertPreferences: vi.fn(async (_uid, doc) => {
         remotePrefs = doc;
+      }),
+      fetchCollections: vi.fn(async () => remoteCollections),
+      upsertCollections: vi.fn(async (_uid, doc) => {
+        remoteCollections = doc;
       }),
     };
 
@@ -214,5 +222,82 @@ describe('syncService (Last-Write-Wins & incremental)', () => {
     expect(secondSync.pendingCount).toBe(0);
     expect(remoteEntriesMap.get('ANIME:10')?.progress).toBe(6);
     expect((await localRepo.getEntry('ANIME:10'))?.syncStatus).toBe('synced');
+  });
+
+  it('fusiona colecciones LWW por colección sin romper cuentas remotas sin settings/collections', async () => {
+    const emptyMerge = mergeCollectionsLWW([], null, '2026-12-16T00:00:00.000Z');
+    expect(emptyMerge.shouldPushRemote).toBe(false);
+    expect(emptyMerge.mergedAll).toEqual([]);
+
+    const colLocalNewer: CustomCollection = {
+      id: 'col-1',
+      name: 'Local Más Reciente',
+      mediaKeys: ['ANIME:1'],
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-15T12:00:00.000Z',
+      deletedAt: null,
+      syncStatus: 'local',
+    };
+    const colRemoteNewer: CustomCollection = {
+      id: 'col-2',
+      name: 'Remoto Renombrado',
+      mediaKeys: ['ANIME:2'],
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-15T14:00:00.000Z',
+      deletedAt: null,
+      syncStatus: 'synced',
+    };
+    const colLocalOlder: CustomCollection = {
+      ...colRemoteNewer,
+      name: 'Local Antiguo',
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    };
+
+    const mergeResult = mergeCollectionsLWW(
+      [colLocalNewer, colLocalOlder],
+      {
+        collections: [
+          { ...colLocalNewer, name: 'Remoto Viejo', updatedAt: '2026-12-10T00:00:00.000Z' },
+          colRemoteNewer,
+        ],
+        updatedAt: '2026-12-15T14:00:00.000Z',
+      },
+      '2026-12-16T00:00:00.000Z',
+    );
+
+    expect(mergeResult.shouldPushRemote).toBe(true);
+    expect(mergeResult.mergedAll.find((c) => c.id === 'col-1')?.name).toBe('Local Más Reciente');
+    expect(mergeResult.mergedAll.find((c) => c.id === 'col-2')?.name).toBe('Remoto Renombrado');
+
+    const localRepo = new LocalLibraryRepository(async () => null);
+    await localRepo.bulkUpsertCollections([colLocalNewer], { preserveUpdatedAt: true });
+    const remoteState: { current: RemoteCollectionsDoc | null } = { current: null };
+    const cloudRepo: CloudSyncRepository = {
+      fetchEntries: vi.fn(async () => []),
+      upsertEntries: vi.fn(async () => {}),
+      fetchPreferences: vi.fn(async () => null),
+      upsertPreferences: vi.fn(async () => {}),
+      fetchCollections: vi.fn(async () => remoteState.current),
+      upsertCollections: vi.fn(async (_uid, doc) => {
+        remoteState.current = doc;
+      }),
+    };
+
+    const offlinePush = await pushLocalCollectionsToCloud({
+      uid: 'u1',
+      localRepo,
+      cloudRepo,
+      isOnline: false,
+    });
+    expect(offlinePush.status).toBe('pending');
+
+    const onlinePush = await pushLocalCollectionsToCloud({
+      uid: 'u1',
+      localRepo,
+      cloudRepo,
+      isOnline: true,
+    });
+    expect(onlinePush.status).toBe('synced');
+    expect(remoteState.current?.collections[0]?.id).toBe('col-1');
   });
 });

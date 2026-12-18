@@ -103,6 +103,7 @@ export const AniListMediaSummarySchema = z.object({
   averageScore: z.number().nullish(),
   episodes: z.number().int().nullish(),
   chapters: z.number().int().nullish(),
+  duration: z.number().int().nullish(),
   nextAiringEpisode: AniListNextAiringSchema.nullish(),
 });
 
@@ -349,6 +350,7 @@ function buildMediaSummaryFromParsed(parsed: RawMediaSummary): MediaSummary {
     averageScore: parsed.averageScore ?? null,
     totalEpisodes: parsed.episodes ?? null,
     totalChapters: parsed.chapters ?? null,
+    durationMinutes: parsed.duration && parsed.duration > 0 ? parsed.duration : null,
     nextAiring: parsed.nextAiringEpisode
       ? {
           episode: parsed.nextAiringEpisode.episode,

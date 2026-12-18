@@ -5,12 +5,16 @@ import type {
   ImportBackupResult,
   LibraryRepository,
 } from '@/repositories/types';
-import type {
-  BackupPayload,
-  LibraryEntry,
-  SyncStatus,
-  TrackStatus,
-  UserPreferences,
+import {
+  COLLECTION_DESCRIPTION_MAX_LENGTH,
+  COLLECTION_NAME_MAX_LENGTH,
+  type BackupPayload,
+  type CollectionAccent,
+  type CustomCollection,
+  type LibraryEntry,
+  type SyncStatus,
+  type TrackStatus,
+  type UserPreferences,
 } from '@/types/library';
 import type { MediaSummary } from '@/types/media';
 
@@ -28,6 +32,20 @@ export interface UpsertMediaEntryInput {
   completedAt?: string | null;
 }
 
+export interface CreateCollectionInput {
+  name: string;
+  description?: string;
+  accent?: CollectionAccent;
+  mediaKeys?: string[];
+}
+
+export interface UpdateCollectionInput {
+  name?: string;
+  description?: string;
+  accent?: CollectionAccent;
+  mediaKeys?: string[];
+}
+
 export interface IncrementProgressResult {
   previous: LibraryEntry;
   updated: LibraryEntry;
@@ -36,6 +54,7 @@ export interface IncrementProgressResult {
 
 export interface LibraryState {
   entries: Record<string, LibraryEntry>;
+  collections: Record<string, CustomCollection>;
   isHydrated: boolean;
   isLoading: boolean;
   error: string | null;
@@ -46,6 +65,13 @@ export interface LibraryState {
   updateEntryStatus: (id: string, status: TrackStatus) => Promise<LibraryEntry | null>;
   toggleFavorite: (id: string) => Promise<LibraryEntry | null>;
   removeEntry: (id: string) => Promise<LibraryEntry | null>;
+  createCollection: (input: CreateCollectionInput) => Promise<CustomCollection>;
+  updateCollection: (id: string, patch: UpdateCollectionInput) => Promise<CustomCollection | null>;
+  deleteCollection: (id: string) => Promise<CustomCollection | null>;
+  toggleMediaInCollection: (
+    collectionId: string,
+    mediaKey: string,
+  ) => Promise<CustomCollection | null>;
   exportLibraryBackup: (preferences: UserPreferences) => Promise<BackupPayload>;
   importLibraryBackup: (
     payload: BackupPayload,
@@ -53,12 +79,15 @@ export interface LibraryState {
   ) => Promise<ImportBackupResult>;
   syncMediaSnapshots: (summaries: MediaSummary[]) => Promise<number>;
   applySyncedEntries: (entries: LibraryEntry[]) => void;
+  applySyncedCollections: (collections: CustomCollection[]) => void;
   clearError: () => void;
 }
 
 type LibraryMutationListener = (entryIds: string[]) => void;
+type CollectionMutationListener = () => void;
 
 const localMutationListeners = new Set<LibraryMutationListener>();
+const collectionMutationListeners = new Set<CollectionMutationListener>();
 let activeRepository: LibraryRepository = localLibraryRepo;
 let hydratePromise: Promise<void> | null = null;
 
@@ -69,6 +98,15 @@ export function subscribeLibraryLocalMutations(listener: LibraryMutationListener
   };
 }
 
+export function subscribeCollectionsLocalMutations(
+  listener: CollectionMutationListener,
+): () => void {
+  collectionMutationListeners.add(listener);
+  return () => {
+    collectionMutationListeners.delete(listener);
+  };
+}
+
 function emitLibraryLocalMutations(entryIds: string[]): void {
   if (entryIds.length === 0 || localMutationListeners.size === 0) {
     return;
@@ -76,6 +114,12 @@ function emitLibraryLocalMutations(entryIds: string[]): void {
   const uniqueIds = Array.from(new Set(entryIds));
   for (const listener of localMutationListeners) {
     listener(uniqueIds);
+  }
+}
+
+function emitCollectionsLocalMutation(): void {
+  for (const listener of collectionMutationListeners) {
+    listener();
   }
 }
 
@@ -97,11 +141,82 @@ export function getMediaTotalCount(
   return entry.category === 'MANGA' ? entry.snapshot.totalChapters : entry.snapshot.totalEpisodes;
 }
 
+export function normalizeCollectionName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+export function findDuplicateCollection(
+  collections: Record<string, CustomCollection>,
+  name: string,
+  excludeId?: string,
+): CustomCollection | null {
+  const normalized = normalizeCollectionName(name);
+  if (!normalized) {
+    return null;
+  }
+  for (const collection of Object.values(collections)) {
+    if (
+      collection.deletedAt === null &&
+      collection.id !== excludeId &&
+      normalizeCollectionName(collection.name) === normalized
+    ) {
+      return collection;
+    }
+  }
+  return null;
+}
+
+function validateCollectionNameOrThrow(
+  collections: Record<string, CustomCollection>,
+  rawName: string,
+  excludeId?: string,
+): string {
+  const trimmed = rawName.trim();
+  if (!trimmed) {
+    throw new Error('El nombre de la colección es obligatorio.');
+  }
+  if (trimmed.length > COLLECTION_NAME_MAX_LENGTH) {
+    throw new Error(`El nombre no puede superar los ${COLLECTION_NAME_MAX_LENGTH} caracteres.`);
+  }
+  if (findDuplicateCollection(collections, trimmed, excludeId)) {
+    throw new Error('Ya existe una colección con ese nombre.');
+  }
+  return trimmed;
+}
+
+function normalizeCollectionDescription(rawDescription: string | undefined): string | undefined {
+  if (rawDescription === undefined) {
+    return undefined;
+  }
+  const trimmed = rawDescription.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  return trimmed.slice(0, COLLECTION_DESCRIPTION_MAX_LENGTH);
+}
+
+function generateCollectionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function buildActiveEntriesRecord(list: LibraryEntry[]): Record<string, LibraryEntry> {
   const record: Record<string, LibraryEntry> = {};
   for (const entry of list) {
     if (entry.deletedAt === null) {
       record[entry.id] = entry;
+    }
+  }
+  return record;
+}
+
+function buildActiveCollectionsRecord(list: CustomCollection[]): Record<string, CustomCollection> {
+  const record: Record<string, CustomCollection> = {};
+  for (const collection of list) {
+    if (collection.deletedAt === null) {
+      record[collection.id] = collection;
     }
   }
   return record;
@@ -140,6 +255,7 @@ function hasSnapshotChanged(entry: LibraryEntry, next: MediaSummary): boolean {
     prev.releaseStatus !== next.releaseStatus ||
     prev.totalEpisodes !== next.totalEpisodes ||
     prev.totalChapters !== next.totalChapters ||
+    (prev.durationMinutes ?? null) !== (next.durationMinutes ?? null) ||
     prev.averageScore !== next.averageScore ||
     prev.coverImage.large !== next.coverImage.large ||
     prev.coverImage.extraLarge !== next.coverImage.extraLarge ||
@@ -191,8 +307,48 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     }
   }
 
+  async function persistOptimisticCollection(
+    nextCollection: CustomCollection,
+    previousCollection: CustomCollection | null,
+  ): Promise<CustomCollection> {
+    set((state) => ({
+      error: null,
+      collections: {
+        ...state.collections,
+        [nextCollection.id]: nextCollection,
+      },
+    }));
+
+    try {
+      const persisted = await activeRepository.upsertCollection(nextCollection);
+      set((state) => ({
+        collections: {
+          ...state.collections,
+          [persisted.id]: persisted,
+        },
+      }));
+      emitCollectionsLocalMutation();
+      return persisted;
+    } catch (error) {
+      set((state) => {
+        const rolledBack = { ...state.collections };
+        if (previousCollection) {
+          rolledBack[nextCollection.id] = previousCollection;
+        } else {
+          delete rolledBack[nextCollection.id];
+        }
+        return {
+          collections: rolledBack,
+          error: toErrorMessage(error, 'No se pudo guardar la colección en el dispositivo.'),
+        };
+      });
+      throw error;
+    }
+  }
+
   return {
     entries: {},
+    collections: {},
     isHydrated: false,
     isLoading: false,
     error: null,
@@ -205,9 +361,13 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
       set({ isLoading: true, error: null });
       hydratePromise = (async () => {
         try {
-          const list = await activeRepository.listEntries({ includeDeleted: false });
+          const [list, collectionsList] = await Promise.all([
+            activeRepository.listEntries({ includeDeleted: false }),
+            activeRepository.listCollections({ includeDeleted: false }),
+          ]);
           set({
             entries: buildActiveEntriesRecord(list),
+            collections: buildActiveCollectionsRecord(collectionsList),
             isHydrated: true,
             isLoading: false,
           });
@@ -384,14 +544,44 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         return null;
       }
 
+      const previousCollections = get().collections;
+      const cleanupIso = new Date().toISOString();
+      let collectionsChanged = false;
+      const cleanedCollections: Record<string, CustomCollection> = {};
+
+      for (const [colId, collection] of Object.entries(previousCollections)) {
+        if (collection.mediaKeys.includes(id)) {
+          collectionsChanged = true;
+          cleanedCollections[colId] = {
+            ...collection,
+            mediaKeys: collection.mediaKeys.filter((key) => key !== id),
+            updatedAt: cleanupIso,
+            syncStatus: nextSyncStatus(collection.syncStatus),
+          };
+        } else {
+          cleanedCollections[colId] = collection;
+        }
+      }
+
       set((state) => {
         const nextEntries = { ...state.entries };
         delete nextEntries[id];
-        return { entries: nextEntries, error: null };
+        return {
+          entries: nextEntries,
+          collections: collectionsChanged ? cleanedCollections : state.collections,
+          error: null,
+        };
       });
 
       try {
-        await activeRepository.deleteEntry(id);
+        await activeRepository.deleteEntry(id, cleanupIso);
+        if (collectionsChanged) {
+          const persistedCollections = await activeRepository.listCollections({
+            includeDeleted: false,
+          });
+          set({ collections: buildActiveCollectionsRecord(persistedCollections) });
+          emitCollectionsLocalMutation();
+        }
         emitLibraryLocalMutations([id]);
         return previous;
       } catch (error) {
@@ -400,10 +590,114 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
             ...state.entries,
             [id]: previous,
           },
+          collections: collectionsChanged ? previousCollections : state.collections,
           error: toErrorMessage(error, 'No se pudo eliminar el título de la biblioteca.'),
         }));
         throw error;
       }
+    },
+
+    createCollection: async (input) => {
+      const currentCollections = get().collections;
+      const name = validateCollectionNameOrThrow(currentCollections, input.name);
+      const now = new Date().toISOString();
+
+      const nextCollection: CustomCollection = {
+        id: generateCollectionId(),
+        name,
+        description: normalizeCollectionDescription(input.description),
+        accent: input.accent ?? 'accent',
+        mediaKeys: Array.from(
+          new Set((input.mediaKeys ?? []).filter((key) => key.trim().length > 0)),
+        ),
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        syncStatus: 'local',
+      };
+
+      return persistOptimisticCollection(nextCollection, null);
+    },
+
+    updateCollection: async (id, patch) => {
+      const currentCollections = get().collections;
+      const existing = currentCollections[id];
+      if (!existing) {
+        return null;
+      }
+
+      const name =
+        patch.name !== undefined
+          ? validateCollectionNameOrThrow(currentCollections, patch.name, id)
+          : existing.name;
+
+      const nextCollection: CustomCollection = {
+        ...existing,
+        name,
+        description:
+          patch.description !== undefined
+            ? normalizeCollectionDescription(patch.description)
+            : existing.description,
+        accent: patch.accent !== undefined ? patch.accent : existing.accent,
+        mediaKeys:
+          patch.mediaKeys !== undefined
+            ? Array.from(new Set(patch.mediaKeys.filter((key) => key.trim().length > 0)))
+            : existing.mediaKeys,
+        updatedAt: new Date().toISOString(),
+        deletedAt: null,
+        syncStatus: nextSyncStatus(existing.syncStatus),
+      };
+
+      return persistOptimisticCollection(nextCollection, existing);
+    },
+
+    deleteCollection: async (id) => {
+      const existing = get().collections[id];
+      if (!existing) {
+        return null;
+      }
+
+      set((state) => {
+        const nextCollections = { ...state.collections };
+        delete nextCollections[id];
+        return { collections: nextCollections, error: null };
+      });
+
+      try {
+        const deleted = await activeRepository.deleteCollection(id);
+        emitCollectionsLocalMutation();
+        return deleted;
+      } catch (error) {
+        set((state) => ({
+          collections: {
+            ...state.collections,
+            [id]: existing,
+          },
+          error: toErrorMessage(error, 'No se pudo eliminar la colección.'),
+        }));
+        throw error;
+      }
+    },
+
+    toggleMediaInCollection: async (collectionId, mediaKey) => {
+      const existing = get().collections[collectionId];
+      if (!existing || !mediaKey.trim()) {
+        return null;
+      }
+
+      const existsInCollection = existing.mediaKeys.includes(mediaKey);
+      const nextMediaKeys = existsInCollection
+        ? existing.mediaKeys.filter((key) => key !== mediaKey)
+        : Array.from(new Set([...existing.mediaKeys, mediaKey]));
+
+      const nextCollection: CustomCollection = {
+        ...existing,
+        mediaKeys: nextMediaKeys,
+        updatedAt: new Date().toISOString(),
+        syncStatus: nextSyncStatus(existing.syncStatus),
+      };
+
+      return persistOptimisticCollection(nextCollection, existing);
     },
 
     exportLibraryBackup: async (preferences) => {
@@ -412,13 +706,20 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
 
     importLibraryBackup: async (payload, options) => {
       const result = await activeRepository.importBackup(payload, options);
-      const list = await activeRepository.listEntries({ includeDeleted: false });
+      const [list, collectionsList] = await Promise.all([
+        activeRepository.listEntries({ includeDeleted: false }),
+        activeRepository.listCollections({ includeDeleted: false }),
+      ]);
       set({
         entries: buildActiveEntriesRecord(list),
+        collections: buildActiveCollectionsRecord(collectionsList),
         isHydrated: true,
         error: null,
       });
       emitLibraryLocalMutations(list.map((item) => item.id));
+      if (collectionsList.length > 0 || (result.collectionsUpdated ?? 0) > 0) {
+        emitCollectionsLocalMutation();
+      }
       return result;
     },
 
@@ -479,6 +780,23 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
           }
         }
         return { entries: nextEntries };
+      });
+    },
+
+    applySyncedCollections: (collections) => {
+      if (collections.length === 0) {
+        return;
+      }
+      set((state) => {
+        const nextCollections = { ...state.collections };
+        for (const collection of collections) {
+          if (collection.deletedAt !== null) {
+            delete nextCollections[collection.id];
+          } else {
+            nextCollections[collection.id] = collection;
+          }
+        }
+        return { collections: nextCollections };
       });
     },
 

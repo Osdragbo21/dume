@@ -8,6 +8,7 @@ import { formatTrackStatus } from '@/lib/media';
 import { MOTION_DURATION, easeOutCurve } from '@/lib/motion';
 import { getMediaTotalCount, type UpsertMediaEntryInput } from '@/stores/useLibraryStore';
 import type { LibraryEntry, TrackStatus } from '@/types/library';
+import { CollectionPicker } from './CollectionPicker';
 
 const EDITABLE_STATUSES: readonly TrackStatus[] = [
   'ACTIVE',
@@ -225,6 +226,8 @@ function LibraryEditDialog({ entry, title, onClose, onSave, onRemove }: LibraryE
               className="w-full rounded-xl border border-line bg-elevated p-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             />
           </label>
+
+          <CollectionPicker mediaKey={entry.id} />
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <Button

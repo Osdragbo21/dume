@@ -174,6 +174,7 @@ describe('MediaDetailPage', () => {
     configureLibraryRepository(repo);
     useLibraryStore.setState({
       entries: {},
+      collections: {},
       isHydrated: true,
       isLoading: false,
       error: null,
@@ -253,12 +254,27 @@ describe('MediaDetailPage', () => {
     const netflixLink = screen.getByRole('link', { name: /Netflix/i });
     expect(netflixLink).toHaveAttribute('target', '_blank');
     expect(netflixLink).toHaveAttribute('rel', 'noopener noreferrer');
+    // Colecciones ocultas hasta que la obra esté en biblioteca
+    expect(screen.queryByLabelText('Nueva colección rápida')).not.toBeInTheDocument();
 
-    // Añadir a biblioteca y probar +1 + plataforma + notas en onBlur
+    // Añadir a biblioteca y probar +1 + plataforma + notas en onBlur + colección rápida
     fireEvent.click(screen.getByRole('button', { name: /Añadir como Viendo/i }));
 
     await waitFor(() => {
       expect(useLibraryStore.getState().entries[anime.key]?.status).toBe('ACTIVE');
+    });
+
+    expect(screen.getByLabelText('Nueva colección rápida')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Nueva colección rápida'), {
+      target: { value: 'Favoritas' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear colección rápida' }));
+    await waitFor(() => {
+      expect(
+        Object.values(useLibraryStore.getState().collections).some(
+          (col) => col.name === 'Favoritas' && col.mediaKeys.includes(anime.key),
+        ),
+      ).toBe(true);
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Sumar +1 progreso' }));

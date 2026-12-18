@@ -20,6 +20,7 @@ export const MEDIA_SUMMARY_FRAGMENT = /* GraphQL */ `
     averageScore
     episodes
     chapters
+    duration
     nextAiringEpisode {
       episode
       airingAt
@@ -35,7 +36,6 @@ export const MEDIA_DETAIL_FRAGMENT = /* GraphQL */ `
     season
     seasonYear
     volumes
-    duration
     startDate {
       year
       month

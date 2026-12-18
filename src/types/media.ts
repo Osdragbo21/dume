@@ -93,6 +93,7 @@ export type MediaSummary = Pick<
   | 'averageScore'
   | 'totalEpisodes'
   | 'totalChapters'
+  | 'durationMinutes'
   | 'nextAiring'
 >;
 

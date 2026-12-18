@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { subscribeLibraryLocalMutations, useLibraryStore } from '@/stores/useLibraryStore';
+import {
+  subscribeCollectionsLocalMutations,
+  subscribeLibraryLocalMutations,
+  useLibraryStore,
+} from '@/stores/useLibraryStore';
 import { subscribePreferencesLocalMutations } from '@/stores/usePreferencesStore';
 import { useSyncStore } from '@/stores/useSyncStore';
 
@@ -57,12 +61,26 @@ export function useCloudSync(): void {
     }
 
     let prefTimer: ReturnType<typeof setTimeout> | null = null;
+    let collectionTimer: ReturnType<typeof setTimeout> | null = null;
 
     const unsubLibrary = subscribeLibraryLocalMutations((entryIds) => {
       if (useSyncStore.getState().isApplyingRemote) {
         return;
       }
       void useSyncStore.getState().pushEntryIds(entryIds);
+    });
+
+    const unsubCollections = subscribeCollectionsLocalMutations(() => {
+      if (useSyncStore.getState().isApplyingRemote) {
+        return;
+      }
+      if (collectionTimer !== null) {
+        clearTimeout(collectionTimer);
+      }
+      collectionTimer = setTimeout(() => {
+        collectionTimer = null;
+        void useSyncStore.getState().pushCollections();
+      }, 400);
     });
 
     const unsubPreferences = subscribePreferencesLocalMutations(({ preferences, updatedAt }) => {
@@ -80,9 +98,13 @@ export function useCloudSync(): void {
 
     return () => {
       unsubLibrary();
+      unsubCollections();
       unsubPreferences();
       if (prefTimer !== null) {
         clearTimeout(prefTimer);
+      }
+      if (collectionTimer !== null) {
+        clearTimeout(collectionTimer);
       }
     };
   }, [user]);

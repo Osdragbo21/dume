@@ -84,6 +84,7 @@ describe('LibraryPage', () => {
     configureLibraryRepository(repo);
     useLibraryStore.setState({
       entries: {},
+      collections: {},
       isHydrated: true,
       isLoading: false,
       error: null,
@@ -267,5 +268,97 @@ describe('LibraryPage', () => {
     expect(saved?.completedAt).not.toBeNull();
     expect(saved?.score).toBe(9.5);
     expect(saved?.notes).toBe('Excelente banda sonora');
+  });
+
+  it('muestra vista diferida de Estadísticas y estado vacío cuando no hay obras', async () => {
+    renderLibrary();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Estadísticas/i }));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText('Sin estadísticas disponibles todavía')).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+  });
+
+  it('calcula estadísticas reales al cambiar a Estadísticas y permite crear, filtrar, asignar y borrar colecciones con confirmación', async () => {
+    const anime = makeLibraryEntry({
+      anilistId: 30,
+      category: 'ANIME',
+      status: 'COMPLETED',
+      progress: 12,
+      score: 9,
+      snapshot: {
+        ...makeLibraryEntry({ anilistId: 30, category: 'ANIME' }).snapshot,
+        titles: { romaji: 'Odd Taxi', english: null, native: null },
+        durationMinutes: 25,
+        genres: ['Mystery'],
+      },
+    });
+    const deletedGhost = makeLibraryEntry({
+      anilistId: 999,
+      category: 'ANIME',
+      deletedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    await repo.bulkUpsert([anime, deletedGhost], { preserveUpdatedAt: true });
+    await repo.upsertCollection({
+      id: 'col-existing',
+      name: 'Imprescindibles',
+      accent: 'gold',
+      mediaKeys: [anime.id, deletedGhost.id],
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+      deletedAt: null,
+      syncStatus: 'local',
+    });
+
+    await useLibraryStore.getState().hydrate();
+    renderLibrary();
+
+    // Solo cuenta entradas activas (1, ignorando deletedGhost.id)
+    const chip = screen.getByRole('button', { name: /Imprescindibles/i });
+    expect(chip).toHaveTextContent('1');
+    fireEvent.click(chip);
+    expect(screen.getByText('Odd Taxi')).toBeInTheDocument();
+
+    // Editar obra y crear colección rápida desde CollectionPicker
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Odd Taxi' }));
+    const editDialog = screen.getByRole('dialog');
+    fireEvent.change(within(editDialog).getByLabelText('Nueva colección rápida'), {
+      target: { value: 'Joyas Ocultas' },
+    });
+    fireEvent.click(within(editDialog).getByRole('button', { name: 'Crear colección rápida' }));
+    await waitFor(() => {
+      expect(
+        Object.values(useLibraryStore.getState().collections).some(
+          (c) => c.name === 'Joyas Ocultas',
+        ),
+      ).toBe(true);
+    });
+    fireEvent.click(within(editDialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // Borrar colección Imprescindibles con confirmación explícita
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar colección Imprescindibles' }));
+    const confirmDialog = screen.getByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Confirmar eliminación' }));
+    await waitFor(() => {
+      expect(useLibraryStore.getState().collections['col-existing']).toBeUndefined();
+    });
+
+    // Cambiar a pestaña Estadísticas -> 12 * 25 min = 300 min = 5 h
+    fireEvent.click(screen.getByRole('tab', { name: /Estadísticas/i }));
+    await waitFor(
+      () => {
+        expect(screen.getByText('5 h')).toBeInTheDocument();
+        expect(screen.getByText('Misterio')).toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
   });
 });

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { BackupPayload } from '@/types/library';
+import {
+  COLLECTION_DESCRIPTION_MAX_LENGTH,
+  COLLECTION_NAME_MAX_LENGTH,
+  type BackupPayload,
+} from '@/types/library';
 
 export const CURRENT_BACKUP_SCHEMA_VERSION = 1 as const;
 
@@ -77,6 +81,7 @@ export const mediaSummarySchema = z.object({
   averageScore: z.number().min(0).max(100).nullable(),
   totalEpisodes: z.number().int().min(0).nullable(),
   totalChapters: z.number().int().min(0).nullable(),
+  durationMinutes: z.number().int().positive().nullable().optional(),
   nextAiring: z
     .object({
       episode: z.number().int().positive(),
@@ -132,10 +137,43 @@ export const libraryEntrySchema = z
     }
   });
 
+export const collectionAccentSchema = z.enum(['accent', 'jade', 'gold', 'violet', 'rose'], {
+  error: 'El color de acento de la colección no es válido.',
+});
+
+export const customCollectionSchema = z.object({
+  id: z.string().trim().min(1, 'El identificador de la colección es obligatorio.'),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'El nombre de la colección es obligatorio.')
+    .max(
+      COLLECTION_NAME_MAX_LENGTH,
+      `El nombre de la colección no puede superar ${COLLECTION_NAME_MAX_LENGTH} caracteres.`,
+    ),
+  description: z
+    .string()
+    .trim()
+    .max(
+      COLLECTION_DESCRIPTION_MAX_LENGTH,
+      `La descripción no puede superar ${COLLECTION_DESCRIPTION_MAX_LENGTH} caracteres.`,
+    )
+    .optional(),
+  accent: collectionAccentSchema.optional(),
+  mediaKeys: z
+    .array(z.string().trim().min(1, 'Cada mediaKey debe ser una cadena no vacía.'))
+    .transform((keys) => Array.from(new Set(keys))),
+  createdAt: isoDateStringSchema,
+  updatedAt: isoDateStringSchema,
+  deletedAt: isoDateStringSchema.nullable().default(null),
+  syncStatus: syncStatusSchema.default('local'),
+});
+
 export const backupPayloadSchema = z.object({
   schemaVersion: z.literal(CURRENT_BACKUP_SCHEMA_VERSION),
   exportedAt: isoDateStringSchema,
   entries: z.array(libraryEntrySchema),
+  collections: z.array(customCollectionSchema).default([]),
   preferences: userPreferencesSchema,
 });
 

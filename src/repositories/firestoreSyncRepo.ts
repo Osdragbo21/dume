@@ -10,13 +10,22 @@ import {
 } from 'firebase/firestore';
 import { z } from 'zod';
 import { getFirebaseFirestore } from '@/lib/firebase';
-import { libraryEntrySchema, userPreferencesSchema } from '@/repositories/backupSchema';
-import type { LibraryEntry, UserPreferences } from '@/types/library';
+import {
+  customCollectionSchema,
+  libraryEntrySchema,
+  userPreferencesSchema,
+} from '@/repositories/backupSchema';
+import type { CustomCollection, LibraryEntry, UserPreferences } from '@/types/library';
 
 export const FIRESTORE_BATCH_LIMIT = 450;
 
 export interface RemotePreferencesDoc {
   preferences: UserPreferences;
+  updatedAt: string;
+}
+
+export interface RemoteCollectionsDoc {
+  collections: CustomCollection[];
   updatedAt: string;
 }
 
@@ -29,10 +38,17 @@ export interface CloudSyncRepository {
   upsertEntries(uid: string, entries: readonly LibraryEntry[]): Promise<void>;
   fetchPreferences(uid: string): Promise<RemotePreferencesDoc | null>;
   upsertPreferences(uid: string, docData: RemotePreferencesDoc): Promise<void>;
+  fetchCollections(uid: string): Promise<RemoteCollectionsDoc | null>;
+  upsertCollections(uid: string, docData: RemoteCollectionsDoc): Promise<void>;
 }
 
 const remotePreferencesDocSchema = z.object({
   preferences: userPreferencesSchema,
+  updatedAt: z.string().min(1),
+});
+
+const remoteCollectionsDocSchema = z.object({
+  collections: z.array(customCollectionSchema),
   updatedAt: z.string().min(1),
 });
 
@@ -72,6 +88,14 @@ function getPreferencesDocRef(uid: string) {
     throw new Error('Cloud Firestore no está configurado en este entorno.');
   }
   return doc(db, 'users', uid, 'settings', 'preferences');
+}
+
+function getCollectionsDocRef(uid: string) {
+  const db = getFirebaseFirestore();
+  if (!db) {
+    throw new Error('Cloud Firestore no está configurado en este entorno.');
+  }
+  return doc(db, 'users', uid, 'settings', 'collections');
 }
 
 export class FirestoreSyncRepository implements CloudSyncRepository {
@@ -137,6 +161,27 @@ export class FirestoreSyncRepository implements CloudSyncRepository {
   async upsertPreferences(uid: string, docData: RemotePreferencesDoc): Promise<void> {
     const docRef = getPreferencesDocRef(uid);
     const sanitized = stripUndefinedDeep<RemotePreferencesDoc>(docData);
+    await setDoc(docRef, sanitized);
+  }
+
+  async fetchCollections(uid: string): Promise<RemoteCollectionsDoc | null> {
+    const docRef = getCollectionsDocRef(uid);
+    const snapshot = await getDoc(docRef);
+    if (!snapshot.exists()) {
+      return null;
+    }
+
+    const parsed = remoteCollectionsDocSchema.safeParse(snapshot.data());
+    if (!parsed.success) {
+      return null;
+    }
+
+    return parsed.data;
+  }
+
+  async upsertCollections(uid: string, docData: RemoteCollectionsDoc): Promise<void> {
+    const docRef = getCollectionsDocRef(uid);
+    const sanitized = stripUndefinedDeep<RemoteCollectionsDoc>(docData);
     await setDoc(docRef, sanitized);
   }
 }

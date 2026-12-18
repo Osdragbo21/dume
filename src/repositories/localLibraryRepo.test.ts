@@ -1,6 +1,11 @@
 import type { IDBPDatabase } from 'idb';
 import { describe, expect, it } from 'vitest';
-import type { BackupPayload, LibraryEntry, UserPreferences } from '@/types/library';
+import type {
+  BackupPayload,
+  CustomCollection,
+  LibraryEntry,
+  UserPreferences,
+} from '@/types/library';
 import type { MediaSummary } from '@/types/media';
 import { DUME_STORES, type DumeDbSchema } from './indexedDb';
 import { LocalLibraryRepository } from './localLibraryRepo';
@@ -9,9 +14,11 @@ function createMemoryDumeDb(): {
   db: IDBPDatabase<DumeDbSchema>;
   libraryStore: Map<string, LibraryEntry>;
   snapshotStore: Map<string, MediaSummary>;
+  collectionStore: Map<string, CustomCollection>;
 } {
   const libraryStore = new Map<string, LibraryEntry>();
   const snapshotStore = new Map<string, MediaSummary>();
+  const collectionStore = new Map<string, CustomCollection>();
 
   const getStoreMap = (storeName: string): Map<string, unknown> => {
     if (storeName === DUME_STORES.LIBRARY_ENTRIES) {
@@ -20,12 +27,18 @@ function createMemoryDumeDb(): {
     if (storeName === DUME_STORES.MEDIA_SNAPSHOTS) {
       return snapshotStore as unknown as Map<string, unknown>;
     }
+    if (storeName === DUME_STORES.CUSTOM_COLLECTIONS) {
+      return collectionStore as unknown as Map<string, unknown>;
+    }
     throw new Error(`Unexpected store ${storeName}`);
   };
 
   const getKey = (storeName: string, value: unknown): string => {
     if (storeName === DUME_STORES.LIBRARY_ENTRIES) {
       return (value as LibraryEntry).id;
+    }
+    if (storeName === DUME_STORES.CUSTOM_COLLECTIONS) {
+      return (value as CustomCollection).id;
     }
     return (value as MediaSummary).key;
   };
@@ -51,7 +64,7 @@ function createMemoryDumeDb(): {
     }),
   } as unknown as IDBPDatabase<DumeDbSchema>;
 
-  return { db: fakeDb, libraryStore, snapshotStore };
+  return { db: fakeDb, libraryStore, snapshotStore, collectionStore };
 }
 
 function makePreferences(): UserPreferences {
@@ -248,5 +261,63 @@ describe('LocalLibraryRepository', () => {
 
     expect(entries).toHaveLength(1);
     expect(entries[0]?.id).toBe('ANIME:55');
+  });
+
+  it('limpia mediaKeys y actualiza updatedAt de colecciones al borrar entradas, y fusiona colecciones por nombre sin duplicar', async () => {
+    const { db, collectionStore } = createMemoryDumeDb();
+    const repo = new LocalLibraryRepository(async () => db);
+
+    await repo.bulkUpsert([makeEntry(10), makeEntry(11)]);
+    const collection: CustomCollection = {
+      id: 'col-local',
+      name: 'Favoritos',
+      accent: 'jade',
+      mediaKeys: ['ANIME:10', 'ANIME:11'],
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-10-01T00:00:00.000Z',
+      deletedAt: null,
+      syncStatus: 'synced',
+    };
+    await repo.bulkUpsertCollections([collection], { preserveUpdatedAt: true });
+
+    // Borrado lógico de ANIME:10 -> limpia referencia en Favoritos y marca pending + nuevo updatedAt
+    await repo.deleteEntry('ANIME:10', '2026-11-10T10:00:00.000Z');
+    const updatedCol = collectionStore.get('col-local');
+    expect(updatedCol?.mediaKeys).toEqual(['ANIME:11']);
+    expect(updatedCol?.updatedAt).toBe('2026-11-10T10:00:00.000Z');
+    expect(updatedCol?.syncStatus).toBe('pending');
+
+    // Importación merge con otro ID pero mismo nombre normalizado -> fusiona/deduplica mediaKeys
+    const mergeResult = await repo.importBackup(
+      {
+        schemaVersion: 1,
+        exportedAt: '2026-12-01T00:00:00.000Z',
+        entries: [makeEntry(12)],
+        collections: [
+          {
+            id: 'col-other-device',
+            name: ' favoritos ',
+            accent: 'gold',
+            mediaKeys: ['ANIME:11', 'ANIME:12'],
+            createdAt: '2026-10-05T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+            deletedAt: null,
+            syncStatus: 'local',
+          },
+        ],
+        preferences: makePreferences(),
+      },
+      { strategy: 'merge' },
+    );
+
+    expect(mergeResult.collectionsUpdated).toBe(1);
+    const activeCollections = await repo.listCollections();
+    expect(activeCollections).toHaveLength(1);
+    expect(activeCollections[0]?.id).toBe('col-local');
+    expect(activeCollections[0]?.mediaKeys).toEqual(['ANIME:11', 'ANIME:12']);
+    expect(activeCollections[0]?.accent).toBe('gold');
+
+    const exported = await repo.exportBackup(makePreferences());
+    expect(exported.collections).toHaveLength(1);
   });
 });

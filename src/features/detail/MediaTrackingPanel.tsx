@@ -1,6 +1,7 @@
 import { BookmarkPlus, Heart, Minus, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { CollectionPicker } from '@/features/library/CollectionPicker';
 import { cn } from '@/lib/cn';
 import { formatTrackStatus } from '@/lib/media';
 import { getMediaTotalCount, type UpsertMediaEntryInput } from '@/stores/useLibraryStore';
@@ -300,6 +301,8 @@ function TrackingEntryForm({
         />
       </label>
 
+      <CollectionPicker mediaKey={entry.id} />
+
       <Button
         variant="ghost"
         size="sm"
@@ -348,8 +351,8 @@ export function MediaTrackingPanel({
       ) : (
         <div className="space-y-3">
           <p className="text-xs leading-relaxed text-ink-secondary">
-            Añade esta obra a tu biblioteca local para registrar progreso, plataforma y notas sin
-            conexión.
+            Añade esta obra a tu biblioteca local para registrar progreso, plataforma, notas y
+            colecciones sin conexión.
           </p>
           <Button
             variant="primary"

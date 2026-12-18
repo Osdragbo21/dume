@@ -73,9 +73,10 @@ export function BackupSection() {
         URL.revokeObjectURL(url);
       }
 
+      const collectionsCount = payload.collections?.length ?? 0;
       setFeedback({
         kind: 'success',
-        message: `Respaldo exportado (${filename}) con ${payload.entries.length} título(s) y tus preferencias.`,
+        message: `Respaldo exportado (${filename}) con ${payload.entries.length} título(s), ${collectionsCount} colección(es) y tus preferencias.`,
       });
     } catch (error) {
       setFeedback({
@@ -121,9 +122,13 @@ export function BackupSection() {
       const result = await importLibraryBackup(validation.data, { strategy });
       applyPreferences(result.preferences);
 
+      const collectionSummary =
+        (result.collectionsImported ?? 0) > 0 || (result.collectionsUpdated ?? 0) > 0
+          ? ` Colecciones: ${result.collectionsImported ?? 0} nueva(s), ${result.collectionsUpdated ?? 0} actualizada(s).`
+          : '';
       setFeedback({
         kind: 'success',
-        message: `Respaldo importado: ${result.imported} nuevo(s), ${result.updated} actualizado(s), ${result.skipped} omitido(s). Total activo: ${result.totalActive} título(s).`,
+        message: `Respaldo importado: ${result.imported} nuevo(s), ${result.updated} actualizado(s), ${result.skipped} omitido(s). Total activo: ${result.totalActive} título(s).${collectionSummary}`,
       });
     } catch (error) {
       setFeedback({
