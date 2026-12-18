@@ -39,11 +39,19 @@ const providerInfoSchema = z.object({
   supportsDonghua: z.boolean().optional(),
 });
 
+const mangaProviderInfoSchema = z.object({
+  id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+  status: z.enum(['ok', 'degraded', 'maintenance']).optional(),
+  languages: z.array(z.string().trim().min(1)).optional(),
+});
+
 const healthResponseSchema = z.object({
   ok: z.boolean(),
   name: z.string().trim().min(1),
   version: z.string().trim().min(1),
   providers: z.array(providerInfoSchema),
+  mangaProviders: z.array(mangaProviderInfoSchema).optional(),
 });
 
 const diagnosticStatusSchema = z.enum(['ok', 'blocked', 'timeout', 'maintenance', 'error']);
@@ -103,7 +111,7 @@ const sourcesResponseSchema = z.object({
   sources: z.array(videoSourceSchema),
 });
 
-async function externalSourceFetchJson(
+export async function externalSourceFetchJson(
   baseUrl: string,
   path: string,
   signal?: AbortSignal,
@@ -182,7 +190,7 @@ async function externalSourceFetchJson(
   }
 }
 
-function parseWithSchema<T>(schema: z.ZodType<T>, raw: unknown, endpointName: string): T {
+export function parseWithSchema<T>(schema: z.ZodType<T>, raw: unknown, endpointName: string): T {
   const result = schema.safeParse(raw);
   if (!result.success) {
     throw new ApiError(`Respuesta inesperada en ${endpointName} del proveedor externo.`, {

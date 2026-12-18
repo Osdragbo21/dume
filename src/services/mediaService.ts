@@ -16,6 +16,11 @@ import {
   fetchExternalSearch,
 } from '@/services/api/externalSources/client';
 import {
+  fetchExternalMangaChapters,
+  fetchExternalMangaPages,
+  fetchExternalMangaSearch,
+} from '@/services/api/externalSources/mangaClient';
+import {
   JIKAN_EPISODES_TIMEOUT_MS,
   fetchAnimeThemes,
   fetchJikanEpisodeDetail,
@@ -31,6 +36,9 @@ import type {
   ExternalDiagnosticsResponse,
   ExternalEpisodesResponse,
   ExternalHealthResponse,
+  ExternalMangaChaptersResponse,
+  ExternalMangaPagesResponse,
+  ExternalMangaSearchResponse,
   ExternalSearchResponse,
   ExternalSourcesResponse,
 } from '@/types/externalSource';
@@ -604,4 +612,35 @@ export function getExternalEpisodeSources(
   timeoutMs?: number,
 ): Promise<ExternalSourcesResponse> {
   return fetchExternalEpisodeSources(baseUrl, slug, episode, provider, signal, timeoutMs);
+}
+
+export function searchExternalManga(
+  baseUrl: string,
+  query: string,
+  provider: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<ExternalMangaSearchResponse> {
+  return fetchExternalMangaSearch(baseUrl, query, provider, signal, timeoutMs);
+}
+
+export function getExternalMangaChapters(
+  baseUrl: string,
+  slug: string,
+  provider: string,
+  lang: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<ExternalMangaChaptersResponse> {
+  return fetchExternalMangaChapters(baseUrl, slug, provider, lang, signal, timeoutMs);
+}
+
+export function getExternalMangaPages(
+  baseUrl: string,
+  chapterId: string,
+  provider: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<ExternalMangaPagesResponse> {
+  return fetchExternalMangaPages(baseUrl, chapterId, provider, signal, timeoutMs);
 }

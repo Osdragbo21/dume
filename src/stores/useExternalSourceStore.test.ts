@@ -7,12 +7,14 @@ import {
 import {
   EXTERNAL_SOURCE_STORAGE_KEY,
   MAX_EMBED_SANDBOX_SERVERS,
+  MAX_MANGA_MEDIA_PREFS,
   MAX_MEDIA_PLAYBACK_PREFS,
   buildSlugOverrideKey,
   normalizeServerSandboxKey,
   resetExternalSourceStore,
   resolveHydratedMode,
   sanitizeEmbedSandboxByServer,
+  sanitizeMangaPrefsByMedia,
   sanitizeMediaPlaybackPrefs,
   useExternalSourceStore,
 } from './useExternalSourceStore';
@@ -209,5 +211,71 @@ describe('useExternalSourceStore & externalSourcePresets', () => {
 
     resetExternalSourceStore();
     expect(useExternalSourceStore.getState().embedSandboxByServer).toEqual({});
+  });
+
+  it('persiste preferencias de manga y aísla linkedByProvider por proveedor con límite LRU de 100', () => {
+    const store = useExternalSourceStore.getState();
+
+    expect(store.preferredMangaProvider).toBe('mangadex');
+    expect(store.mangaReadingMode).toBe('cascade');
+    expect(store.mangaFitMode).toBe('width');
+
+    store.setAvailableMangaProviders([
+      { id: 'mangadex', name: 'MangaDex', languages: ['es-la', 'en'] },
+      { id: 'novelcool', name: 'NovelCool', languages: ['es-la', 'es'] },
+    ]);
+    store.setPreferredMangaProvider('novelcool');
+    store.setMangaReadingMode('single');
+    store.setMangaFitMode('contain');
+    store.setMangaMediaPref('MANGA:30011', { provider: 'mangadex', lang: 'es-la' });
+    store.setMangaLinkedOverride('MANGA:30011', 'mangadex', {
+      slug: 'uuid-mangadex',
+      title: 'Naruto DX',
+    });
+    store.setMangaLinkedOverride('MANGA:30011', 'novelcool', {
+      slug: 'slug-novelcool',
+      title: 'Naruto NC',
+    });
+
+    const pref = useExternalSourceStore.getState().mangaPrefsByMedia['MANGA:30011'];
+    expect(pref?.linkedByProvider).toEqual({
+      mangadex: { slug: 'uuid-mangadex', title: 'Naruto DX' },
+      novelcool: { slug: 'slug-novelcool', title: 'Naruto NC' },
+    });
+
+    store.clearMangaLinkedOverride('MANGA:30011', 'mangadex');
+    expect(
+      useExternalSourceStore.getState().mangaPrefsByMedia['MANGA:30011']?.linkedByProvider,
+    ).toEqual({
+      novelcool: { slug: 'slug-novelcool', title: 'Naruto NC' },
+    });
+
+    for (let i = 0; i < MAX_MANGA_MEDIA_PREFS + 5; i += 1) {
+      store.setMangaMediaPref(`MANGA:${5000 + i}`, { provider: 'novelcool' });
+    }
+    expect(Object.keys(useExternalSourceStore.getState().mangaPrefsByMedia)).toHaveLength(
+      MAX_MANGA_MEDIA_PREFS,
+    );
+
+    expect(
+      sanitizeMangaPrefsByMedia({
+        'MANGA:1': {
+          provider: ' MangaDex ',
+          lang: 'ES-LA',
+          linkedByProvider: {
+            MangaDex: { slug: 'uuid-1', title: 'One' },
+            invalid: { slug: '', title: 'Missing' },
+          },
+        },
+      }),
+    ).toEqual({
+      'MANGA:1': {
+        provider: 'mangadex',
+        lang: 'es-la',
+        linkedByProvider: {
+          mangadex: { slug: 'uuid-1', title: 'One' },
+        },
+      },
+    });
   });
 });

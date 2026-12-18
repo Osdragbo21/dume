@@ -245,4 +245,36 @@ describe('ExternalSourceSection', () => {
       expect(screen.getByText(/HTTP 404/i)).toBeInTheDocument();
     });
   });
+
+  it('muestra proveedores de manga detectados con sus idiomas y permite elegir proveedor y modo de lectura por defecto', async () => {
+    vi.mocked(mediaService.checkExternalSourceHealth).mockResolvedValueOnce({
+      ok: true,
+      name: 'dume-sources',
+      version: '2.0.0',
+      providers: [{ id: 'tioanime', name: 'TioAnime' }],
+      mangaProviders: [
+        { id: 'mangadex', name: 'MangaDex', languages: ['es-la', 'es', 'en'] },
+        { id: 'novelcool', name: 'NovelCool', languages: ['es-la', 'es'] },
+      ],
+    });
+
+    render(<ExternalSourceSection />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Modo Completo/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Proveedor de Manga preferido')).toBeInTheDocument();
+    });
+    expect(screen.getByText('MangaDex')).toBeInTheDocument();
+    expect(screen.getByText('NovelCool')).toBeInTheDocument();
+    expect(screen.getAllByText('ES-LA').length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'NovelCool' }));
+    expect(useExternalSourceStore.getState().preferredMangaProvider).toBe('novelcool');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Página única' }));
+    expect(useExternalSourceStore.getState().mangaReadingMode).toBe('single');
+  });
 });

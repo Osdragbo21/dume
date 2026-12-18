@@ -18,6 +18,12 @@ export function computeNextEpisodeNumber(entry: LibraryEntry): number {
   return total !== null && total > 0 ? Math.min(nextCandidate, total) : nextCandidate;
 }
 
+export function computeNextChapterNumber(entry: LibraryEntry): number {
+  const nextCandidate = Math.max(1, entry.progress + 1);
+  const total = entry.snapshot.totalChapters;
+  return total !== null && total > 0 ? Math.min(nextCandidate, total) : nextCandidate;
+}
+
 export function toMediaItemFromSummary(summary: MediaSummary): MediaItem {
   return {
     key: summary.key,

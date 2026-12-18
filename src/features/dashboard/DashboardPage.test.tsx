@@ -25,6 +25,9 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
     searchExternalSource: vi.fn(),
     getExternalEpisodes: vi.fn(),
     getExternalEpisodeSources: vi.fn(),
+    searchExternalManga: vi.fn(),
+    getExternalMangaChapters: vi.fn(),
+    getExternalMangaPages: vi.fn(),
   };
 });
 
@@ -361,6 +364,94 @@ describe('DashboardPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }));
     await waitFor(() => {
       expect(useLibraryStore.getState().entries['ANIME:301']?.progress).toBe(5);
+    });
+  });
+
+  it('muestra botón Cap. {nextCap} para MANGA en ContinueCard y abre MangaReaderModal diferido', async () => {
+    vi.stubEnv('VITE_EXTERNAL_LOCAL_URL', 'http://localhost:4000');
+    useExternalSourceStore.getState().setMode('local');
+    useExternalSourceStore
+      .getState()
+      .setAvailableMangaProviders([
+        { id: 'mangadex', name: 'MangaDex', languages: ['es-la', 'en'] },
+      ]);
+
+    const mangaEntry: LibraryEntry = {
+      ...makeLibraryEntry(30011, null, 'Naruto Manga'),
+      id: 'MANGA:30011',
+      category: 'MANGA',
+      progress: 5,
+      snapshot: {
+        ...makeLibraryEntry(30011, null, 'Naruto Manga').snapshot,
+        key: 'MANGA:30011',
+        category: 'MANGA',
+        format: 'MANGA',
+        totalEpisodes: null,
+        totalChapters: 700,
+      },
+    };
+
+    useLibraryStore.setState({ entries: { [mangaEntry.id]: mangaEntry } });
+    getTrendingMock.mockResolvedValue(makeTrendingPage([]));
+    vi.mocked(mediaService.searchExternalManga).mockResolvedValue({
+      query: 'Naruto Manga',
+      provider: 'mangadex',
+      results: [
+        {
+          slug: 'naruto-slug',
+          title: 'Naruto Manga',
+          type: 'Manga',
+          coverUrl: null,
+          provider: 'mangadex',
+        },
+      ],
+    });
+    vi.mocked(mediaService.getExternalMangaChapters).mockResolvedValue({
+      slug: 'naruto-slug',
+      provider: 'mangadex',
+      lang: 'es-la',
+      chapters: [
+        {
+          id: 'ch-6',
+          number: 6,
+          label: '6',
+          title: 'Capítulo 6',
+          lang: 'es-la',
+          pages: 1,
+          publishedAt: null,
+        },
+      ],
+    });
+    vi.mocked(mediaService.getExternalMangaPages).mockResolvedValue({
+      chapterId: 'ch-6',
+      provider: 'mangadex',
+      pages: [{ index: 0, url: 'https://cdn.test/naruto-6-1.jpg', requiresProxy: false }],
+    });
+
+    renderDashboard();
+
+    const readBtn = await screen.findByRole('button', {
+      name: 'Leer capítulo 6 de Naruto Manga',
+    });
+    fireEvent.click(readBtn);
+
+    await waitFor(
+      () => {
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByAltText('Página 1 de 1')).toHaveAttribute(
+          'src',
+          'https://cdn.test/naruto-6-1.jpg',
+        );
+      },
+      { timeout: 4000 },
+    );
+
+    const markReadButtons = screen.getAllByRole('button', { name: 'Marcar Cap. 6 como leído' });
+    const firstMarkReadBtn = markReadButtons[0];
+    if (!firstMarkReadBtn) throw new Error('Expected mark read button');
+    fireEvent.click(firstMarkReadBtn);
+    await waitFor(() => {
+      expect(useLibraryStore.getState().entries['MANGA:30011']?.progress).toBe(6);
     });
   });
 });

@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AppShell, PageContainer } from '@/components/layout/AppShell';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useCloudSync } from '@/hooks/useCloudSync';
+import { useExternalMangaHydration } from '@/hooks/useExternalMangaHydration';
 import { useLibraryBatchSync } from '@/hooks/useLibraryBatchSync';
 import { useLibraryHydration } from '@/hooks/useLibraryHydration';
 import { useThemeSync } from '@/hooks/useThemeSync';
@@ -38,6 +39,7 @@ function AppRoutes() {
   useLibraryHydration();
   useLibraryBatchSync();
   useCloudSync();
+  useExternalMangaHydration();
 
   return (
     <Routes>

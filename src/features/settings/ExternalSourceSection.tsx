@@ -101,9 +101,19 @@ export function ExternalSourceSection() {
   const baseUrl = useExternalSourceStore((state) => state.baseUrl);
   const preferredProvider = useExternalSourceStore((state) => state.preferredProvider);
   const availableProviders = useExternalSourceStore((state) => state.availableProviders);
+  const availableMangaProviders = useExternalSourceStore((state) => state.availableMangaProviders);
+  const preferredMangaProvider = useExternalSourceStore((state) => state.preferredMangaProvider);
+  const mangaReadingMode = useExternalSourceStore((state) => state.mangaReadingMode);
   const setMode = useExternalSourceStore((state) => state.setMode);
   const setPreferredProvider = useExternalSourceStore((state) => state.setPreferredProvider);
   const setAvailableProviders = useExternalSourceStore((state) => state.setAvailableProviders);
+  const setAvailableMangaProviders = useExternalSourceStore(
+    (state) => state.setAvailableMangaProviders,
+  );
+  const setPreferredMangaProvider = useExternalSourceStore(
+    (state) => state.setPreferredMangaProvider,
+  );
+  const setMangaReadingMode = useExternalSourceStore((state) => state.setMangaReadingMode);
   const disconnect = useExternalSourceStore((state) => state.disconnect);
 
   const presets = getExternalSourcePresets();
@@ -157,6 +167,9 @@ export function ExternalSourceSection() {
         if (health.providers.length > 0) {
           setAvailableProviders(health.providers);
         }
+        if (health.mangaProviders) {
+          setAvailableMangaProviders(health.mangaProviders);
+        }
         setHealthLatencyMs(elapsedMs);
         setHealthResult(health);
       } catch (error) {
@@ -174,7 +187,7 @@ export function ExternalSourceSection() {
         }
       }
     },
-    [presets, setAvailableProviders],
+    [presets, setAvailableProviders, setAvailableMangaProviders],
   );
 
   const handleSelectMode = (targetMode: Exclude<ExternalSourceMode, 'off'>) => {
@@ -393,6 +406,77 @@ export function ExternalSourceSection() {
           })}
         </div>
       </div>
+
+      {availableMangaProviders.length > 0 ? (
+        <div className="space-y-4 border-t border-line pt-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-ink">Proveedor de Manga preferido</p>
+              <p className="text-xs text-ink-secondary">
+                Canal inicial al abrir capítulos desde la ficha o Inicio.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-start gap-2.5">
+              {availableMangaProviders.map((provider) => {
+                const active =
+                  preferredMangaProvider.trim().toLowerCase() === provider.id.trim().toLowerCase();
+                return (
+                  <div key={provider.id} className="flex flex-col items-start gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={active ? 'primary' : 'secondary'}
+                      aria-pressed={active}
+                      onClick={() => setPreferredMangaProvider(provider.id)}
+                    >
+                      {provider.name}
+                    </Button>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {provider.languages?.map((lang) => (
+                        <Badge key={lang} variant="default">
+                          {lang.toUpperCase()}
+                        </Badge>
+                      ))}
+                      {provider.status === 'maintenance' ? (
+                        <Badge variant="warning">Mantenimiento</Badge>
+                      ) : null}
+                      {provider.status === 'degraded' ? (
+                        <Badge variant="warning">Degradado</Badge>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-ink">Modo de lectura por defecto</p>
+              <p className="text-xs text-ink-secondary">
+                Elige cómo se abrirá el lector nativo de manga.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant={mangaReadingMode === 'cascade' ? 'primary' : 'secondary'}
+                aria-pressed={mangaReadingMode === 'cascade'}
+                onClick={() => setMangaReadingMode('cascade')}
+              >
+                Cascada
+              </Button>
+              <Button
+                size="sm"
+                variant={mangaReadingMode === 'single' ? 'primary' : 'secondary'}
+                aria-pressed={mangaReadingMode === 'single'}
+                onClick={() => setMangaReadingMode('single')}
+              >
+                Página única
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {mode !== 'off' && baseUrl ? (
         <ExternalDiagnosticsPanel

@@ -1,4 +1,4 @@
-import { Play, Plus } from 'lucide-react';
+import { BookOpen, Play, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { CategoryBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +20,8 @@ export interface ContinueCardProps {
   disableIncrement?: boolean;
   playEpisodeNumber?: number | null;
   onPlayEpisode?: () => void;
+  readChapterNumber?: number | null;
+  onReadChapter?: () => void;
   className?: string;
 }
 
@@ -41,6 +43,8 @@ export function ContinueCard({
   disableIncrement = false,
   playEpisodeNumber = null,
   onPlayEpisode,
+  readChapterNumber = null,
+  onReadChapter,
   className,
 }: ContinueCardProps) {
   const hasTotal = totalCount !== null && totalCount > 0;
@@ -169,6 +173,22 @@ export function ContinueCard({
               className="shrink-0 px-2.5"
             >
               E{playEpisodeNumber}
+            </Button>
+          ) : null}
+
+          {onReadChapter && readChapterNumber !== null && readChapterNumber > 0 ? (
+            <Button
+              size="sm"
+              variant="primary"
+              aria-label={`Leer capítulo ${readChapterNumber} de ${seriesTitle}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onReadChapter();
+              }}
+              leftIcon={<BookOpen className="size-3.5" aria-hidden="true" />}
+              className="shrink-0 px-2.5"
+            >
+              Cap. {readChapterNumber}
             </Button>
           ) : null}
 

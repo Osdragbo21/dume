@@ -9,10 +9,12 @@ import { Toast, type ToastMessage } from '@/components/ui/Toast';
 import { useMediaDetail, useMergedStreamingLinks } from '@/hooks/useMediaDetail';
 import { formatTrackStatus, getPreferredTitle } from '@/lib/media';
 import { RateLimitError } from '@/services/api/rateLimiter';
+import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import { useLibraryStore, type UpsertMediaEntryInput } from '@/stores/useLibraryStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { TrackStatus } from '@/types/library';
 import type { MediaItem, MediaSummary } from '@/types/media';
+import { MediaChaptersTab } from './MediaChaptersTab';
 import { MediaDetailHero } from './MediaDetailHero';
 import { MediaDetailSkeleton } from './MediaDetailSkeleton';
 import { MediaEpisodesTab } from './MediaEpisodesTab';
@@ -21,8 +23,9 @@ import { MediaOverviewSection } from './MediaOverviewSection';
 import { MediaRelationsRecsTab } from './MediaRelationsRecsTab';
 import { MediaTrackingPanel } from './MediaTrackingPanel';
 import { parseDetailAnilistId, toMediaSummary } from './detailHelpers';
+import { toSafeReadProgress } from './mangaReaderHelpers';
 
-type DetailTab = 'overview' | 'episodes' | 'recommendations' | 'news';
+type DetailTab = 'overview' | 'episodes' | 'chapters' | 'recommendations' | 'news';
 
 function MediaDetailContent({
   media,
@@ -31,13 +34,18 @@ function MediaDetailContent({
   media: MediaItem;
   initialTab?: DetailTab;
 }) {
-  const [activeTab, setActiveTab] = useState<DetailTab>(() =>
-    initialTab === 'episodes' && media.category !== 'MANGA' ? 'episodes' : 'overview',
-  );
+  const [activeTab, setActiveTab] = useState<DetailTab>(() => {
+    if (initialTab === 'episodes' && media.category !== 'MANGA') return 'episodes';
+    if (initialTab === 'chapters' && media.category === 'MANGA') return 'chapters';
+    return 'overview';
+  });
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
   const hideEpisodeSpoilers = usePreferencesStore((state) => state.hideEpisodeSpoilers);
+  const externalMode = useExternalSourceStore((state) => state.mode);
+  const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
+  const availableMangaProviders = useExternalSourceStore((state) => state.availableMangaProviders);
 
   const entry = useLibraryStore((state) => state.entries[media.key]);
   const upsertMediaEntry = useLibraryStore((state) => state.upsertMediaEntry);
@@ -50,6 +58,13 @@ function MediaDetailContent({
 
   const title = getPreferredTitle(media.titles, titleLanguage);
   const isManga = media.category === 'MANGA';
+  const canReadExternalManga =
+    isManga &&
+    externalMode !== 'off' &&
+    Boolean(externalBaseUrl) &&
+    availableMangaProviders.length > 0;
+  const effectiveTab: DetailTab =
+    activeTab === 'chapters' && !canReadExternalManga ? 'overview' : activeTab;
 
   const relatedRecsCount = useMemo(() => {
     const relationKeys = (media.relations ?? []).map(
@@ -69,6 +84,7 @@ function MediaDetailContent({
     if (isManga) {
       return [
         { value: 'overview', label: 'Información' },
+        ...(canReadExternalManga ? [{ value: 'chapters' as const, label: 'Capítulos' }] : []),
         recTab,
         { value: 'news', label: 'Noticias' },
       ];
@@ -80,7 +96,7 @@ function MediaDetailContent({
       recTab,
       { value: 'news', label: 'Noticias' },
     ];
-  }, [isManga, relatedRecsCount]);
+  }, [isManga, canReadExternalManga, relatedRecsCount]);
 
   const handleQuickAdd = useCallback(
     async (status: Extract<TrackStatus, 'ACTIVE' | 'PLANNED'>) => {
@@ -208,6 +224,65 @@ function MediaDetailContent({
     [media, entry, title, upsertMediaEntry, removeEntry, restoreEntry],
   );
 
+  const handleMarkChapterRead = useCallback(
+    async (chapterNumber: number) => {
+      const safeChapter = toSafeReadProgress(chapterNumber);
+      const total = media.totalChapters;
+      const clampedChapter =
+        total !== null && total > 0 ? Math.min(safeChapter, total) : safeChapter;
+
+      if (!entry) {
+        const isCompleted = total !== null && total > 0 && clampedChapter >= total;
+        await upsertMediaEntry({
+          media: toMediaSummary(media),
+          progress: clampedChapter,
+          status: isCompleted ? 'COMPLETED' : 'ACTIVE',
+          completedAt: isCompleted ? new Date().toISOString() : null,
+        });
+        setToast({
+          id: `detail-ch-add-${media.key}-${Date.now()}`,
+          message: `«${title}» añadido en Cap. ${clampedChapter}`,
+          variant: 'success',
+          actionLabel: 'Deshacer',
+          onAction: () => {
+            void removeEntry(media.key);
+          },
+        });
+        return;
+      }
+
+      const previous = entry;
+      const nextProgress = Math.max(previous.progress, clampedChapter);
+      const isCompleted = total !== null && total > 0 && nextProgress >= total;
+
+      await upsertMediaEntry({
+        media: toMediaSummary(media),
+        progress: nextProgress,
+        status: isCompleted
+          ? 'COMPLETED'
+          : previous.status === 'PLANNED'
+            ? 'ACTIVE'
+            : previous.status,
+        completedAt: isCompleted
+          ? (previous.completedAt ?? new Date().toISOString())
+          : previous.completedAt,
+      });
+
+      setToast({
+        id: `detail-ch-${media.key}-${Date.now()}`,
+        message: isCompleted
+          ? `¡Completaste «${title}» (Cap. ${nextProgress})!`
+          : `Capítulo ${clampedChapter} marcado como leído`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void restoreEntry(previous);
+        },
+      });
+    },
+    [media, entry, title, upsertMediaEntry, removeEntry, restoreEntry],
+  );
+
   const handleQuickAddSummary = useCallback(
     async (
       summary: MediaSummary,
@@ -238,14 +313,14 @@ function MediaDetailContent({
           <div className="min-w-0 max-w-full overflow-hidden">
             <Tabs
               items={detailTabs}
-              value={activeTab}
+              value={effectiveTab}
               onChange={setActiveTab}
               layoutId={`detail-tabs-${media.key}`}
               ariaLabel="Secciones de la ficha"
             />
           </div>
 
-          {activeTab === 'overview' ? (
+          {effectiveTab === 'overview' ? (
             <MediaOverviewSection
               media={media}
               mediaTitle={title}
@@ -254,7 +329,7 @@ function MediaDetailContent({
             />
           ) : null}
 
-          {activeTab === 'episodes' && !isManga ? (
+          {effectiveTab === 'episodes' && !isManga ? (
             <MediaEpisodesTab
               media={media}
               seriesTitle={title}
@@ -266,7 +341,18 @@ function MediaDetailContent({
             />
           ) : null}
 
-          {activeTab === 'recommendations' ? (
+          {effectiveTab === 'chapters' && canReadExternalManga ? (
+            <MediaChaptersTab
+              media={media}
+              seriesTitle={title}
+              entry={entry}
+              onMarkChapterRead={(chapterNumber) => {
+                void handleMarkChapterRead(chapterNumber);
+              }}
+            />
+          ) : null}
+
+          {effectiveTab === 'recommendations' ? (
             <MediaRelationsRecsTab
               media={media}
               titleLanguage={titleLanguage}
@@ -276,7 +362,7 @@ function MediaDetailContent({
             />
           ) : null}
 
-          {activeTab === 'news' ? <MediaNewsTab media={media} seriesTitle={title} /> : null}
+          {effectiveTab === 'news' ? <MediaNewsTab media={media} seriesTitle={title} /> : null}
         </div>
 
         <MediaTrackingPanel
@@ -310,7 +396,9 @@ export default function MediaDetailPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const parsedId = parseDetailAnilistId(anilistId);
-  const requestedTab: DetailTab = searchParams.get('tab') === 'episodes' ? 'episodes' : 'overview';
+  const rawTab = searchParams.get('tab');
+  const requestedTab: DetailTab =
+    rawTab === 'episodes' ? 'episodes' : rawTab === 'chapters' ? 'chapters' : 'overview';
 
   const detailQuery = useMediaDetail(parsedId);
 

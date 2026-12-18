@@ -6,22 +6,26 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { formatMediaFormat, getMediaDetailPath, getPreferredTitle } from '@/lib/media';
 import { getMediaTotalCount } from '@/stores/useLibraryStore';
 import type { LibraryEntry, TitleLanguage } from '@/types/library';
-import { computeNextEpisodeNumber } from './dashboardHelpers';
+import { computeNextChapterNumber, computeNextEpisodeNumber } from './dashboardHelpers';
 
 export interface DashboardContinueSectionProps {
   activeEntries: readonly LibraryEntry[];
   titleLanguage: TitleLanguage;
   canPlayExternal?: boolean;
+  canReadExternalManga?: boolean;
   onIncrement: (entry: LibraryEntry, title: string) => void;
   onPlayEpisode?: (entry: LibraryEntry, episodeNumber: number, title: string) => void;
+  onReadChapter?: (entry: LibraryEntry, chapterNumber: number, title: string) => void;
 }
 
 export function DashboardContinueSection({
   activeEntries,
   titleLanguage,
   canPlayExternal = false,
+  canReadExternalManga = false,
   onIncrement,
   onPlayEpisode,
+  onReadChapter,
 }: DashboardContinueSectionProps) {
   const navigate = useNavigate();
 
@@ -73,6 +77,10 @@ export function DashboardContinueSection({
             canPlayExternal && onPlayEpisode && entry.category !== 'MANGA',
           );
           const nextEpisodeNumber = canPlayEntry ? computeNextEpisodeNumber(entry) : null;
+          const canReadEntry = Boolean(
+            canReadExternalManga && onReadChapter && entry.category === 'MANGA',
+          );
+          const nextChapterNumber = canReadEntry ? computeNextChapterNumber(entry) : null;
 
           return (
             <ContinueCard
@@ -90,6 +98,12 @@ export function DashboardContinueSection({
               onPlayEpisode={
                 canPlayEntry && nextEpisodeNumber !== null
                   ? () => onPlayEpisode!(entry, nextEpisodeNumber, title)
+                  : undefined
+              }
+              readChapterNumber={nextChapterNumber}
+              onReadChapter={
+                canReadEntry && nextChapterNumber !== null
+                  ? () => onReadChapter!(entry, nextChapterNumber, title)
                   : undefined
               }
               onIncrement={() => onIncrement(entry, title)}

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { MediaCardSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { Toast, type ToastMessage } from '@/components/ui/Toast';
+import { toSafeReadProgress } from '@/features/detail/mangaReaderHelpers';
 import { QuickAddControl } from '@/features/discover/QuickAddControl';
 import { useDiscoverMedia } from '@/hooks/useDiscoverMedia';
 import {
@@ -37,20 +38,31 @@ const LazyEpisodePlayerModal = lazy(() =>
   })),
 );
 
+const LazyMangaReaderModal = lazy(() => import('@/features/detail/MangaReaderModal'));
+
 interface DashboardPlayerTarget {
   entry: LibraryEntry;
   title: string;
   initialEpisode: number;
 }
 
+interface DashboardMangaTarget {
+  entry: LibraryEntry;
+  title: string;
+  initialChapter: number;
+}
+
 export default function DashboardPage() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [playerTarget, setPlayerTarget] = useState<DashboardPlayerTarget | null>(null);
+  const [mangaTarget, setMangaTarget] = useState<DashboardMangaTarget | null>(null);
 
   const titleLanguage = usePreferencesStore((state) => state.titleLanguage);
   const externalMode = useExternalSourceStore((state) => state.mode);
   const externalBaseUrl = useExternalSourceStore((state) => state.baseUrl);
+  const availableMangaProviders = useExternalSourceStore((state) => state.availableMangaProviders);
   const canPlayExternal = externalMode !== 'off' && Boolean(externalBaseUrl);
+  const canReadExternalManga = canPlayExternal && availableMangaProviders.length > 0;
   const entriesMap = useLibraryStore((state) => state.entries);
   const incrementProgress = useLibraryStore((state) => state.incrementProgress);
   const restoreEntry = useLibraryStore((state) => state.restoreEntry);
@@ -156,6 +168,44 @@ export default function DashboardPage() {
     [entriesMap, upsertMediaEntry, restoreEntry],
   );
 
+  const handleMarkChapterRead = useCallback(
+    async (baseEntry: LibraryEntry, title: string, chapterNumber: number) => {
+      const previous = entriesMap[baseEntry.id] ?? baseEntry;
+      const safeChapter = toSafeReadProgress(chapterNumber);
+      const total = previous.snapshot.totalChapters;
+      const clampedChapter =
+        total !== null && total > 0 ? Math.min(safeChapter, total) : safeChapter;
+      const nextProgress = Math.max(previous.progress, clampedChapter);
+      const isCompleted = total !== null && total > 0 && nextProgress >= total;
+
+      await upsertMediaEntry({
+        media: previous.snapshot,
+        progress: nextProgress,
+        status: isCompleted
+          ? 'COMPLETED'
+          : previous.status === 'PLANNED'
+            ? 'ACTIVE'
+            : previous.status,
+        completedAt: isCompleted
+          ? (previous.completedAt ?? new Date().toISOString())
+          : previous.completedAt,
+      });
+
+      setToast({
+        id: `dash-ch-${previous.id}-${Date.now()}`,
+        message: isCompleted
+          ? `¡Completaste «${title}» (Cap. ${nextProgress})!`
+          : `«${title}» — Capítulo ${clampedChapter} marcado como leído`,
+        variant: 'success',
+        actionLabel: 'Deshacer',
+        onAction: () => {
+          void restoreEntry(previous);
+        },
+      });
+    },
+    [entriesMap, upsertMediaEntry, restoreEntry],
+  );
+
   const heroSlides = useMemo(
     () =>
       buildHeroSlides(trendingItems, entriesMap, titleLanguage, (media, title) => {
@@ -197,11 +247,15 @@ export default function DashboardPage() {
           activeEntries={activeEntries}
           titleLanguage={titleLanguage}
           canPlayExternal={canPlayExternal}
+          canReadExternalManga={canReadExternalManga}
           onIncrement={(entry, title) => {
             void handleIncrement(entry, title);
           }}
           onPlayEpisode={(entry, episodeNumber, title) => {
             setPlayerTarget({ entry, title, initialEpisode: episodeNumber });
+          }}
+          onReadChapter={(entry, chapterNumber, title) => {
+            setMangaTarget({ entry, title, initialChapter: chapterNumber });
           }}
         />
 
@@ -304,6 +358,24 @@ export default function DashboardPage() {
             onClose={() => setPlayerTarget(null)}
             onMarkEpisodeWatched={(episodeNumber) => {
               void handleMarkEpisodeWatched(playerTarget.entry, playerTarget.title, episodeNumber);
+            }}
+          />
+        </Suspense>
+      ) : null}
+
+      {mangaTarget ? (
+        <Suspense fallback={null}>
+          <LazyMangaReaderModal
+            isOpen={true}
+            media={toMediaItemFromSummary(
+              (entriesMap[mangaTarget.entry.id] ?? mangaTarget.entry).snapshot,
+            )}
+            seriesTitle={mangaTarget.title}
+            initialChapterNumber={mangaTarget.initialChapter}
+            entry={entriesMap[mangaTarget.entry.id] ?? mangaTarget.entry}
+            onClose={() => setMangaTarget(null)}
+            onMarkChapterRead={(chapterNumber) => {
+              void handleMarkChapterRead(mangaTarget.entry, mangaTarget.title, chapterNumber);
             }}
           />
         </Suspense>

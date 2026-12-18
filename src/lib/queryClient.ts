@@ -33,6 +33,9 @@ export const STALE_TIMES = {
   EXTERNAL_SEARCH: 1000 * 60 * 30,
   EXTERNAL_EPISODES: 1000 * 60 * 15,
   EXTERNAL_SOURCES: 1000 * 60 * 5,
+  EXTERNAL_MANGA_SEARCH: 1000 * 60 * 15,
+  EXTERNAL_MANGA_CHAPTERS: 1000 * 60 * 10,
+  EXTERNAL_MANGA_PAGES: 1000 * 60 * 4,
 } as const;
 
 export const QUERY_CACHE_MAX_AGE = 1000 * 60 * 60 * 24 * 30;
@@ -89,6 +92,12 @@ export const externalSourceQueryKeys = {
     ['externalSources', 'episodes', baseUrl, provider, slug] as const,
   sources: (baseUrl: string, provider: string, slug: string, episode: number) =>
     ['externalSources', 'sources', baseUrl, provider, slug, episode] as const,
+  mangaSearch: (baseUrl: string, provider: string, query: string) =>
+    ['externalSources', 'manga', 'search', baseUrl, provider, query] as const,
+  mangaChapters: (baseUrl: string, provider: string, slug: string, lang: string) =>
+    ['externalSources', 'manga', 'chapters', baseUrl, provider, slug, lang] as const,
+  mangaPages: (baseUrl: string, provider: string, chapterId: string) =>
+    ['externalSources', 'manga', 'pages', baseUrl, provider, chapterId] as const,
 };
 
 /**
