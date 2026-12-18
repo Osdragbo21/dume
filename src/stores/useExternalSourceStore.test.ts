@@ -6,10 +6,13 @@ import {
 } from '@/config/externalSourcePresets';
 import {
   EXTERNAL_SOURCE_STORAGE_KEY,
+  MAX_EMBED_SANDBOX_SERVERS,
   MAX_MEDIA_PLAYBACK_PREFS,
   buildSlugOverrideKey,
+  normalizeServerSandboxKey,
   resetExternalSourceStore,
   resolveHydratedMode,
+  sanitizeEmbedSandboxByServer,
   sanitizeMediaPlaybackPrefs,
   useExternalSourceStore,
 } from './useExternalSourceStore';
@@ -161,21 +164,50 @@ describe('useExternalSourceStore & externalSourcePresets', () => {
     });
   });
 
-  it('mantiene embedSandboxEnabled en false por defecto, lo persiste en localStorage y lo reinicia', () => {
+  it('gestiona embedSandboxByServer por servidor normalizado (con fallback a hostname), límite 50 y limpieza al reiniciar', () => {
     const store = useExternalSourceStore.getState();
-    expect(store.embedSandboxEnabled).toBe(false);
+    expect(store.embedSandboxByServer).toEqual({});
 
-    store.setEmbedSandboxEnabled(true);
-    expect(useExternalSourceStore.getState().embedSandboxEnabled).toBe(true);
+    expect(normalizeServerSandboxKey('  DoodStream  ')).toBe('doodstream');
+    expect(normalizeServerSandboxKey('   ', 'https://www.FileMoon.sx/e/abc')).toBe('filemoon.sx');
+
+    store.setServerEmbedSandbox('DoodStream', false);
+    store.setServerEmbedSandbox('   ', false, 'https://www.ok.ru/videoembed/123');
+    expect(useExternalSourceStore.getState().embedSandboxByServer).toEqual({
+      doodstream: false,
+      'ok.ru': false,
+    });
 
     const persistedRaw = window.localStorage.getItem(EXTERNAL_SOURCE_STORAGE_KEY);
     expect(persistedRaw).not.toBeNull();
     const persistedJson = JSON.parse(persistedRaw!) as {
-      state: { embedSandboxEnabled?: boolean };
+      state: Record<string, unknown>;
     };
-    expect(persistedJson.state.embedSandboxEnabled).toBe(true);
+    expect('embedSandboxEnabled' in persistedJson.state).toBe(false);
+    expect(persistedJson.state.embedSandboxByServer).toEqual({
+      doodstream: false,
+      'ok.ru': false,
+    });
+
+    for (let i = 0; i < MAX_EMBED_SANDBOX_SERVERS + 5; i += 1) {
+      store.setServerEmbedSandbox(`server-${i}`, i % 2 === 0);
+    }
+    expect(Object.keys(useExternalSourceStore.getState().embedSandboxByServer)).toHaveLength(
+      MAX_EMBED_SANDBOX_SERVERS,
+    );
+    expect(useExternalSourceStore.getState().embedSandboxByServer.doodstream).toBeUndefined();
+
+    expect(
+      sanitizeEmbedSandboxByServer({
+        ' YourUpload ': false,
+        invalid: 'not-bool',
+        '   ': true,
+      }),
+    ).toEqual({
+      yourupload: false,
+    });
 
     resetExternalSourceStore();
-    expect(useExternalSourceStore.getState().embedSandboxEnabled).toBe(false);
+    expect(useExternalSourceStore.getState().embedSandboxByServer).toEqual({});
   });
 });

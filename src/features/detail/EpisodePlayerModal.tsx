@@ -18,7 +18,7 @@ import {
 } from '@/services/api/externalSources/matcher';
 import { buildSlugOverrideKey, useExternalSourceStore } from '@/stores/useExternalSourceStore';
 import type { EpisodeSummary } from '@/types/episode';
-import type { ExternalSourceLanguage } from '@/types/externalSource';
+import type { ExternalSourceLanguage, ExternalVideoSource } from '@/types/externalSource';
 import type { LibraryEntry } from '@/types/library';
 import type { MediaItem } from '@/types/media';
 import { EpisodePlayerToolbar } from './EpisodePlayerToolbar';
@@ -30,9 +30,11 @@ import {
   computeEpisodeNeighbors,
   describeExternalPlayerError,
   resolveCloudFallbackProvider,
+  resolveEffectiveEmbedSandbox,
   resolveEffectiveLanguageAndSources,
   resolveInitialPlayerProvider,
   resolveNextAlternateProvider,
+  resolveNextFallbackSource,
   shouldOfferCloudFallback,
 } from './externalPlayerHelpers';
 
@@ -65,12 +67,12 @@ function EpisodePlayerDialog({
   const availableProviders = useExternalSourceStore((state) => state.availableProviders);
   const slugOverrides = useExternalSourceStore((state) => state.slugOverrides);
   const savedMediaPref = useExternalSourceStore((state) => state.mediaPlaybackPrefs[media.key]);
-  const embedSandboxEnabled = useExternalSourceStore((state) => state.embedSandboxEnabled);
+  const embedSandboxByServer = useExternalSourceStore((state) => state.embedSandboxByServer);
   const setMode = useExternalSourceStore((state) => state.setMode);
   const setSlugOverride = useExternalSourceStore((state) => state.setSlugOverride);
   const clearSlugOverride = useExternalSourceStore((state) => state.clearSlugOverride);
   const setMediaPlaybackPref = useExternalSourceStore((state) => state.setMediaPlaybackPref);
-  const setEmbedSandboxEnabled = useExternalSourceStore((state) => state.setEmbedSandboxEnabled);
+  const setServerEmbedSandbox = useExternalSourceStore((state) => state.setServerEmbedSandbox);
 
   const [activeEpisode, setActiveEpisode] = useState(initialEpisode);
   const [activeProvider, setActiveProvider] = useState(() =>
@@ -79,6 +81,7 @@ function EpisodePlayerDialog({
       preferredProvider,
       availableProviders,
       mode,
+      mediaCategory: media.category,
     }),
   );
   const [customQuery, setCustomQuery] = useState<string | null>(null);
@@ -90,6 +93,11 @@ function EpisodePlayerDialog({
     scope: string;
     key: string;
   } | null>(null);
+  const [failedSourcesState, setFailedSourcesState] = useState<{
+    scope: string;
+    keys: string[];
+  }>({ scope: '', keys: [] });
+  const [manualRetryNonce, setManualRetryNonce] = useState(0);
 
   useFocusTrap(dialogRef, true);
 
@@ -167,6 +175,79 @@ function EpisodePlayerDialog({
   }, [filteredSources, selectedServerKey]);
 
   const activeSourceKey = activeSource ? buildSourceSelectionKey(activeSource) : null;
+  const failedScope = `${selectionScope}:${effectiveLanguage}`;
+  const failedSourceKeys = useMemo(
+    () => new Set(failedSourcesState.scope === failedScope ? failedSourcesState.keys : []),
+    [failedSourcesState, failedScope],
+  );
+  const nextFallbackSource = useMemo(
+    () => resolveNextFallbackSource(filteredSources, activeSourceKey, failedSourceKeys),
+    [filteredSources, activeSourceKey, failedSourceKeys],
+  );
+  const activeEmbedSandboxEnabled = activeSource
+    ? resolveEffectiveEmbedSandbox(activeSource, embedSandboxByServer)
+    : true;
+
+  const markSourceFailed = useCallback(
+    (sourceKey: string) => {
+      setFailedSourcesState((prev) => {
+        const currentKeys = prev.scope === failedScope ? prev.keys : [];
+        if (currentKeys.includes(sourceKey)) {
+          return prev.scope === failedScope ? prev : { scope: failedScope, keys: currentKeys };
+        }
+        return {
+          scope: failedScope,
+          keys: [...currentKeys, sourceKey],
+        };
+      });
+    },
+    [failedScope],
+  );
+
+  const handlePlaybackFatalError = useCallback(
+    (failedSource: ExternalVideoSource) => {
+      markSourceFailed(buildSourceSelectionKey(failedSource));
+    },
+    [markSourceFailed],
+  );
+
+  const handleTryNextSource = useCallback(() => {
+    if (!nextFallbackSource) {
+      return;
+    }
+    if (activeSourceKey) {
+      markSourceFailed(activeSourceKey);
+    }
+    setServerSelection({
+      scope: selectionScope,
+      key: buildSourceSelectionKey(nextFallbackSource),
+    });
+  }, [activeSourceKey, markSourceFailed, nextFallbackSource, selectionScope]);
+
+  const handleSelectServerKey = useCallback(
+    (key: string) => {
+      setFailedSourcesState((prev) => {
+        if (prev.scope !== failedScope || !prev.keys.includes(key)) {
+          return prev;
+        }
+        return {
+          scope: failedScope,
+          keys: prev.keys.filter((existingKey) => existingKey !== key),
+        };
+      });
+      setManualRetryNonce((prev) => prev + 1);
+      setServerSelection({ scope: selectionScope, key });
+    },
+    [failedScope, selectionScope],
+  );
+
+  const handleToggleEmbedSandbox = useCallback(() => {
+    if (!activeSource) {
+      return;
+    }
+    setServerEmbedSandbox(activeSource.server, !activeEmbedSandboxEnabled, activeSource.url);
+  }, [activeEmbedSandboxEnabled, activeSource, setServerEmbedSandbox]);
+
   const alternateProvider = useMemo(
     () =>
       resolveNextAlternateProvider({
@@ -357,9 +438,15 @@ function EpisodePlayerDialog({
         />
       ) : activeSource ? (
         <ExternalVideoSurface
+          key={`${activeSourceKey}:${manualRetryNonce}`}
           source={activeSource}
           title={`${seriesTitle} — Episodio ${activeEpisode}`}
-          embedSandboxEnabled={embedSandboxEnabled}
+          embedSandboxEnabled={activeEmbedSandboxEnabled}
+          nextFallbackSource={nextFallbackSource}
+          onTryNextSource={handleTryNextSource}
+          alternateProvider={alternateProvider}
+          onTryAlternateProvider={handleTryAlternateProvider}
+          onPlaybackFatalError={handlePlaybackFatalError}
         />
       ) : (
         <EmptyState
@@ -408,9 +495,10 @@ function EpisodePlayerDialog({
         filteredSources={filteredSources}
         activeSourceKey={activeSourceKey}
         activeSourceKind={activeSource?.kind ?? null}
-        onSelectSourceKey={(key) => setServerSelection({ scope: selectionScope, key })}
-        embedSandboxEnabled={embedSandboxEnabled}
-        onToggleEmbedSandbox={() => setEmbedSandboxEnabled(!embedSandboxEnabled)}
+        activeServerName={activeSource?.server ?? null}
+        onSelectSourceKey={handleSelectServerKey}
+        embedSandboxEnabled={activeEmbedSandboxEnabled}
+        onToggleEmbedSandbox={handleToggleEmbedSandbox}
         activeEpisode={activeEpisode}
         prevEpisode={prevEpisode}
         nextEpisode={nextEpisode}

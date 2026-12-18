@@ -9,6 +9,7 @@ import {
 } from '@/services/api/anilist/client';
 import { mapAniListStreamingEpisodesToFallback } from '@/services/api/anilist/mapper';
 import {
+  fetchExternalDiagnostics,
   fetchExternalEpisodeSources,
   fetchExternalEpisodes,
   fetchExternalHealth,
@@ -27,6 +28,7 @@ import { fetchGeneralNewsFeed } from '@/services/api/news/client';
 import { isAbortError } from '@/services/api/rateLimiter';
 import { translateTextEnToEs } from '@/services/api/translate/client';
 import type {
+  ExternalDiagnosticsResponse,
   ExternalEpisodesResponse,
   ExternalHealthResponse,
   ExternalSearchResponse,
@@ -563,6 +565,14 @@ export function checkExternalSourceHealth(
   timeoutMs?: number,
 ): Promise<ExternalHealthResponse> {
   return fetchExternalHealth(baseUrl, signal, timeoutMs);
+}
+
+export function getExternalSourceDiagnostics(
+  baseUrl: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<ExternalDiagnosticsResponse | null> {
+  return fetchExternalDiagnostics(baseUrl, signal, timeoutMs);
 }
 
 export function searchExternalSource(

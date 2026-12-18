@@ -1,15 +1,76 @@
 import { ApiError } from '@/services/api/rateLimiter';
+import { normalizeServerSandboxKey } from '@/stores/useExternalSourceStore';
 import type { EpisodeSummary } from '@/types/episode';
 import type {
   ExternalEpisodeItem,
   ExternalProviderInfo,
+  ExternalSourceKind,
   ExternalSourceLanguage,
   ExternalSourceMode,
   ExternalVideoSource,
 } from '@/types/externalSource';
+import type { MediaCategory } from '@/types/media';
 
 export function buildSourceSelectionKey(source: ExternalVideoSource): string {
   return `${source.server}::${source.kind}::${source.url}`;
+}
+
+export function isDirectVideoSourceKind(kind: ExternalSourceKind): boolean {
+  return kind === 'hls' || kind === 'mp4';
+}
+
+export function sortExternalVideoSources(
+  sources: readonly ExternalVideoSource[],
+): ExternalVideoSource[] {
+  return [...sources].sort((a, b) => {
+    const aRank = isDirectVideoSourceKind(a.kind) ? 0 : 1;
+    const bRank = isDirectVideoSourceKind(b.kind) ? 0 : 1;
+    if (aRank !== bRank) {
+      return aRank - bRank;
+    }
+    return a.priority - b.priority;
+  });
+}
+
+export function resolveEffectiveEmbedSandbox(
+  source: Pick<ExternalVideoSource, 'server' | 'url'>,
+  embedSandboxByServer: Readonly<Record<string, boolean>>,
+): boolean {
+  const cleanKey = normalizeServerSandboxKey(source.server, source.url);
+  if (cleanKey && cleanKey in embedSandboxByServer) {
+    return Boolean(embedSandboxByServer[cleanKey]);
+  }
+  return true;
+}
+
+export function resolveNextFallbackSource(
+  filteredSources: readonly ExternalVideoSource[],
+  activeSourceKey: string | null,
+  failedSourceKeys: ReadonlySet<string>,
+): ExternalVideoSource | null {
+  if (filteredSources.length === 0) {
+    return null;
+  }
+
+  const activeIndex = activeSourceKey
+    ? filteredSources.findIndex((source) => buildSourceSelectionKey(source) === activeSourceKey)
+    : -1;
+
+  const startOffset = activeIndex >= 0 ? activeIndex + 1 : 0;
+
+  for (let offset = 0; offset < filteredSources.length; offset += 1) {
+    const candidate = filteredSources[(startOffset + offset) % filteredSources.length];
+    if (!candidate) {
+      continue;
+    }
+    const key = buildSourceSelectionKey(candidate);
+    if (key === activeSourceKey || failedSourceKeys.has(key)) {
+      continue;
+    }
+    return candidate;
+  }
+
+  return null;
 }
 
 export function resolveEffectiveLanguageAndSources(
@@ -33,9 +94,9 @@ export function resolveEffectiveLanguageAndSources(
     effectiveLanguage = 'SUB';
   }
 
-  const filteredSources = sources
-    .filter((source) => source.language === effectiveLanguage)
-    .sort((a, b) => a.priority - b.priority);
+  const filteredSources = sortExternalVideoSources(
+    sources.filter((source) => source.language === effectiveLanguage),
+  );
 
   return {
     effectiveLanguage,
@@ -89,13 +150,16 @@ export function resolveCloudFallbackProvider(
   }
 
   if (availableProviders && availableProviders.length > 0) {
+    const activeProviders = availableProviders.filter((p) => p.status !== 'maintenance');
+    const pool = activeProviders.length > 0 ? activeProviders : availableProviders;
+
     for (const stableId of CLOUD_STABLE_PROVIDERS) {
-      const match = availableProviders.find((p) => p.id.trim().toLowerCase() === stableId);
+      const match = pool.find((p) => p.id.trim().toLowerCase() === stableId);
       if (match) {
         return match.id;
       }
     }
-    const cloudSafe = availableProviders.find((p) => !isCloudRestrictedProvider(p.id));
+    const cloudSafe = pool.find((p) => !isCloudRestrictedProvider(p.id));
     if (cloudSafe) {
       return cloudSafe.id;
     }
@@ -114,7 +178,7 @@ export function resolveNextAlternateProvider({
   mode: ExternalSourceMode;
 }): ExternalProviderInfo | null {
   const normalizedActive = activeProvider.trim().toLowerCase();
-  const candidates = availableProviders.filter((provider) => {
+  const baseCandidates = availableProviders.filter((provider) => {
     const normalizedId = provider.id.trim().toLowerCase();
     if (normalizedId === normalizedActive) {
       return false;
@@ -125,9 +189,12 @@ export function resolveNextAlternateProvider({
     return true;
   });
 
-  if (candidates.length === 0) {
+  if (baseCandidates.length === 0) {
     return null;
   }
+
+  const activeCandidates = baseCandidates.filter((provider) => provider.status !== 'maintenance');
+  const candidates = activeCandidates.length > 0 ? activeCandidates : baseCandidates;
 
   if (mode === 'cloud') {
     for (const stableId of CLOUD_STABLE_PROVIDERS) {
@@ -240,42 +307,61 @@ export function resolveInitialPlayerProvider({
   preferredProvider,
   availableProviders,
   mode,
+  mediaCategory,
 }: {
   savedProvider?: string;
   preferredProvider: string;
   availableProviders: readonly ExternalProviderInfo[];
   mode: ExternalSourceMode;
+  mediaCategory?: MediaCategory;
 }): string {
-  const isAvailable = (providerId?: string): providerId is string => {
+  const isAllowedInMode = (provider: ExternalProviderInfo): boolean =>
+    !(mode === 'cloud' && isCloudRestrictedProvider(provider.id));
+
+  const activeProviders = availableProviders.filter((p) => p.status !== 'maintenance');
+  const pool = activeProviders.length > 0 ? activeProviders : availableProviders;
+  const usablePool = pool.filter(isAllowedInMode);
+  const effectivePool = usablePool.length > 0 ? usablePool : pool;
+
+  const findUsable = (providerId?: string): ExternalProviderInfo | undefined => {
     if (!providerId) {
-      return false;
+      return undefined;
     }
-    const exists = availableProviders.some((p) => p.id === providerId);
-    if (!exists) {
-      return false;
-    }
-    return !(mode === 'cloud' && isCloudRestrictedProvider(providerId));
+    const normalized = providerId.trim().toLowerCase();
+    return effectivePool.find((p) => p.id.trim().toLowerCase() === normalized);
   };
 
-  if (isAvailable(savedProvider)) {
-    return savedProvider;
+  const savedMatch = findUsable(savedProvider);
+  if (savedMatch) {
+    return savedMatch.id;
   }
-  if (isAvailable(preferredProvider)) {
-    return preferredProvider;
+
+  const preferredMatch = findUsable(preferredProvider);
+
+  if (mediaCategory === 'DONGHUA') {
+    if (preferredMatch?.supportsDonghua) {
+      return preferredMatch.id;
+    }
+    const donghuaMatch = effectivePool.find((p) => p.supportsDonghua === true);
+    if (donghuaMatch) {
+      return donghuaMatch.id;
+    }
   }
+
+  if (preferredMatch) {
+    return preferredMatch.id;
+  }
+
   if (mode === 'cloud') {
     for (const stableId of CLOUD_STABLE_PROVIDERS) {
-      const match = availableProviders.find((p) => p.id.trim().toLowerCase() === stableId);
+      const match = effectivePool.find((p) => p.id.trim().toLowerCase() === stableId);
       if (match) {
         return match.id;
       }
     }
-    const cloudSafe = availableProviders.find((p) => !isCloudRestrictedProvider(p.id));
-    if (cloudSafe) {
-      return cloudSafe.id;
-    }
   }
-  return availableProviders[0]?.id ?? preferredProvider;
+
+  return effectivePool[0]?.id ?? availableProviders[0]?.id ?? preferredProvider;
 }
 
 export function shouldOfferCloudFallback(

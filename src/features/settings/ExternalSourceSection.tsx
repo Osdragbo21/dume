@@ -16,17 +16,84 @@ import {
   resolveExternalSourceTimeoutMs,
 } from '@/config/externalSourcePresets';
 import { cn } from '@/lib/cn';
-import { isAbortError } from '@/services/api/rateLimiter';
+import { ApiError, isAbortError } from '@/services/api/rateLimiter';
 import { checkExternalSourceHealth } from '@/services/mediaService';
 import { useExternalSourceStore } from '@/stores/useExternalSourceStore';
-import type { ExternalHealthResponse, ExternalSourceMode } from '@/types/externalSource';
+import type {
+  ExternalHealthResponse,
+  ExternalProviderInfo,
+  ExternalSourceMode,
+} from '@/types/externalSource';
+import { ExternalDiagnosticsPanel } from './ExternalDiagnosticsPanel';
 import { ExternalSourceInfoPopover } from './ExternalSourceInfoPopover';
 
-function formatHealthFailureMessage(targetMode: Exclude<ExternalSourceMode, 'off'>): string {
-  if (targetMode === 'cloud') {
-    return 'El servidor en la nube está despertando o tardó demasiado. Intenta de nuevo en unos segundos.';
+function describeHealthFailure(
+  error: unknown,
+  targetMode: Exclude<ExternalSourceMode, 'off'>,
+): { message: string; recommendation: string } {
+  const status = error instanceof ApiError ? error.status : null;
+  const rawMessage = error instanceof Error ? error.message.toLowerCase() : '';
+
+  if (status === 403 || rawMessage.includes('cors')) {
+    return {
+      message: 'La conexión fue bloqueada por política CORS o permisos del servidor.',
+      recommendation:
+        'Verifica que CORS_ORIGIN en el microservicio permita el origen actual de Dume.',
+    };
   }
-  return 'El equipo anfitrión parece apagado o inaccesible. Enciéndelo o cambia a Modo Nube.';
+
+  if (targetMode === 'cloud') {
+    if (status === 0 || status === 504) {
+      return {
+        message:
+          'El servidor en la nube está despertando o tardó demasiado. Intenta de nuevo en unos segundos.',
+        recommendation:
+          'En Render gratuito el arranque en frío puede demorar hasta 45 s; vuelve a verificar la conexión.',
+      };
+    }
+    return {
+      message: `El servidor en la nube respondió con error${status ? ` (${status})` : ''}.`,
+      recommendation: 'Espera unos segundos y reintenta, o cambia temporalmente a Modo Completo.',
+    };
+  }
+
+  if (status === 0 || status === 504) {
+    return {
+      message: 'El equipo anfitrión parece apagado o inaccesible.',
+      recommendation:
+        'Enciende el servicio local (o revisa bloqueo CORS/red privada) o cambia a Modo Nube.',
+    };
+  }
+
+  return {
+    message: `No se pudo verificar el servidor local${status ? ` (HTTP ${status})` : ''}.`,
+    recommendation: 'Comprueba que el proceso local esté corriendo y vuelve a intentarlo.',
+  };
+}
+
+function renderProviderBadges(provider: ExternalProviderInfo) {
+  const hasMetadata =
+    (provider.languages && provider.languages.length > 0) ||
+    provider.supportsDonghua ||
+    provider.status === 'maintenance' ||
+    provider.status === 'degraded';
+
+  if (!hasMetadata) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {provider.languages?.map((lang) => (
+        <Badge key={lang} variant={lang === 'DUB' ? 'jade' : 'default'}>
+          {lang}
+        </Badge>
+      ))}
+      {provider.supportsDonghua ? <Badge variant="accent">Donghua</Badge> : null}
+      {provider.status === 'maintenance' ? <Badge variant="warning">Mantenimiento</Badge> : null}
+      {provider.status === 'degraded' ? <Badge variant="warning">Degradado</Badge> : null}
+    </div>
+  );
 }
 
 export function ExternalSourceSection() {
@@ -42,7 +109,11 @@ export function ExternalSourceSection() {
   const presets = getExternalSourcePresets();
   const [testingMode, setTestingMode] = useState<Exclude<ExternalSourceMode, 'off'> | null>(null);
   const [healthResult, setHealthResult] = useState<ExternalHealthResponse | null>(null);
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
+  const [feedbackError, setFeedbackError] = useState<{
+    message: string;
+    recommendation: string;
+  } | null>(null);
 
   const healthAbortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
@@ -68,7 +139,10 @@ export function ExternalSourceSection() {
 
       setTestingMode(targetMode);
       setHealthResult(null);
+      setHealthLatencyMs(null);
       setFeedbackError(null);
+
+      const startedAt = performance.now();
 
       try {
         const health = await checkExternalSourceHealth(
@@ -79,9 +153,11 @@ export function ExternalSourceSection() {
         if (controller.signal.aborted || requestSeqRef.current !== currentSeq) {
           return;
         }
+        const elapsedMs = Math.max(0, Math.round(performance.now() - startedAt));
         if (health.providers.length > 0) {
           setAvailableProviders(health.providers);
         }
+        setHealthLatencyMs(elapsedMs);
         setHealthResult(health);
       } catch (error) {
         if (
@@ -91,7 +167,7 @@ export function ExternalSourceSection() {
         ) {
           return;
         }
-        setFeedbackError(formatHealthFailureMessage(targetMode));
+        setFeedbackError(describeHealthFailure(error, targetMode));
       } finally {
         if (requestSeqRef.current === currentSeq) {
           setTestingMode(null);
@@ -115,6 +191,7 @@ export function ExternalSourceSection() {
     disconnect();
     setTestingMode(null);
     setHealthResult(null);
+    setHealthLatencyMs(null);
     setFeedbackError(null);
   };
 
@@ -227,7 +304,10 @@ export function ExternalSourceSection() {
         >
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />
-            <p>{feedbackError}</p>
+            <div className="space-y-0.5">
+              <p className="font-medium">{feedbackError.message}</p>
+              <p className="text-ink-secondary">{feedbackError.recommendation}</p>
+            </div>
           </div>
           {mode !== 'off' ? (
             <Button
@@ -247,7 +327,10 @@ export function ExternalSourceSection() {
         >
           <span className="inline-flex items-center gap-2 font-medium">
             <CheckCircle2 className="size-4 text-jade" aria-hidden="true" />
-            Conectado a {healthResult.name} v{healthResult.version}
+            <span>
+              Conectado a {healthResult.name} v{healthResult.version}
+              {healthLatencyMs !== null ? ` · ${healthLatencyMs} ms` : ''}
+            </span>
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-ink-secondary">
@@ -290,23 +373,35 @@ export function ExternalSourceSection() {
             Canal inicial al abrir el reproductor de episodios.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2.5">
           {availableProviders.map((provider) => {
             const active = preferredProvider === provider.id;
+            const badges = renderProviderBadges(provider);
             return (
-              <Button
-                key={provider.id}
-                size="sm"
-                variant={active ? 'primary' : 'secondary'}
-                aria-pressed={active}
-                onClick={() => setPreferredProvider(provider.id)}
-              >
-                {provider.name}
-              </Button>
+              <div key={provider.id} className="flex flex-col items-start gap-1.5">
+                <Button
+                  size="sm"
+                  variant={active ? 'primary' : 'secondary'}
+                  aria-pressed={active}
+                  onClick={() => setPreferredProvider(provider.id)}
+                >
+                  {provider.name}
+                </Button>
+                {badges}
+              </div>
             );
           })}
         </div>
       </div>
+
+      {mode !== 'off' && baseUrl ? (
+        <ExternalDiagnosticsPanel
+          key={`${mode}:${baseUrl}`}
+          mode={mode}
+          baseUrl={baseUrl}
+          healthProviders={healthResult?.providers ?? availableProviders}
+        />
+      ) : null}
     </section>
   );
 }

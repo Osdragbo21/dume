@@ -17,6 +17,7 @@ export { normalizeExternalBaseUrl };
 export const EXTERNAL_SOURCE_STORAGE_KEY = 'dume-external-source-v1';
 export const DEFAULT_EXTERNAL_PROVIDER_ID = 'tioanime';
 export const MAX_MEDIA_PLAYBACK_PREFS = 100;
+export const MAX_EMBED_SANDBOX_SERVERS = 50;
 
 export const DEFAULT_EXTERNAL_PROVIDERS: readonly ExternalProviderInfo[] = [
   { id: 'tioanime', name: 'TioAnime' },
@@ -72,6 +73,52 @@ export function sanitizeMediaPlaybackPrefs(
   return clampRecordEntries(sanitized, maxEntries);
 }
 
+export function normalizeServerSandboxKey(server: string, url?: string): string {
+  const normalizedServer = server
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9.-]+/g, '');
+  if (normalizedServer) {
+    return normalizedServer;
+  }
+
+  if (typeof url === 'string' && url.trim()) {
+    try {
+      const parsed = new URL(url.trim());
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.hostname.toLowerCase().replace(/^www\./, '');
+      }
+    } catch {
+      return '';
+    }
+  }
+
+  return '';
+}
+
+export function sanitizeEmbedSandboxByServer(
+  raw: unknown,
+  maxEntries: number = MAX_EMBED_SANDBOX_SERVERS,
+): Record<string, boolean> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+
+  const sanitized: Record<string, boolean> = {};
+  for (const [rawKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value !== 'boolean') {
+      continue;
+    }
+    const cleanKey = normalizeServerSandboxKey(rawKey);
+    if (!cleanKey) {
+      continue;
+    }
+    sanitized[cleanKey] = value;
+  }
+
+  return clampRecordEntries(sanitized, maxEntries);
+}
+
 /**
  * Resolves the active mode and derived preset URL from persisted state.
  * Migrates legacy `{ baseUrl }` entries from v1 gracefully when they match an active preset,
@@ -117,14 +164,14 @@ export interface ExternalSourceState {
   availableProviders: ExternalProviderInfo[];
   slugOverrides: Record<string, string>;
   mediaPlaybackPrefs: Record<string, ExternalMediaPlaybackPref>;
-  embedSandboxEnabled: boolean;
+  embedSandboxByServer: Record<string, boolean>;
   setMode: (mode: ExternalSourceMode) => boolean;
   setPreferredProvider: (provider: string) => void;
   setAvailableProviders: (providers: ExternalProviderInfo[]) => void;
   setSlugOverride: (mediaKey: string, provider: string, slug: string) => void;
   clearSlugOverride: (mediaKey: string, provider: string) => void;
   setMediaPlaybackPref: (mediaKey: string, pref: ExternalMediaPlaybackPref) => void;
-  setEmbedSandboxEnabled: (enabled: boolean) => void;
+  setServerEmbedSandbox: (serverKey: string, enabled: boolean, url?: string) => void;
   disconnect: () => void;
 }
 
@@ -135,7 +182,7 @@ const DEFAULT_STATE = {
   availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
   slugOverrides: {} as Record<string, string>,
   mediaPlaybackPrefs: {} as Record<string, ExternalMediaPlaybackPref>,
-  embedSandboxEnabled: false,
+  embedSandboxByServer: {} as Record<string, boolean>,
 };
 
 export const useExternalSourceStore = create<ExternalSourceState>()(
@@ -230,8 +277,19 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
           };
         });
       },
-      setEmbedSandboxEnabled: (enabled) => {
-        set({ embedSandboxEnabled: Boolean(enabled) });
+      setServerEmbedSandbox: (serverKey, enabled, url) => {
+        const cleanKey = normalizeServerSandboxKey(serverKey, url);
+        if (!cleanKey) {
+          return;
+        }
+        set((state) => {
+          const reordered = { ...state.embedSandboxByServer };
+          delete reordered[cleanKey];
+          reordered[cleanKey] = Boolean(enabled);
+          return {
+            embedSandboxByServer: clampRecordEntries(reordered, MAX_EMBED_SANDBOX_SERVERS),
+          };
+        });
       },
       disconnect: () => {
         set({
@@ -249,7 +307,7 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
         availableProviders: state.availableProviders,
         slugOverrides: state.slugOverrides,
         mediaPlaybackPrefs: state.mediaPlaybackPrefs,
-        embedSandboxEnabled: state.embedSandboxEnabled,
+        embedSandboxByServer: state.embedSandboxByServer,
       }),
       merge: (persistedState, currentState) => {
         const { mode, baseUrl } = resolveHydratedMode(persistedState);
@@ -273,10 +331,7 @@ export const useExternalSourceStore = create<ExternalSourceState>()(
               ? persisted.slugOverrides
               : currentState.slugOverrides,
           mediaPlaybackPrefs: sanitizeMediaPlaybackPrefs(persisted.mediaPlaybackPrefs),
-          embedSandboxEnabled:
-            typeof persisted.embedSandboxEnabled === 'boolean'
-              ? persisted.embedSandboxEnabled
-              : currentState.embedSandboxEnabled,
+          embedSandboxByServer: sanitizeEmbedSandboxByServer(persisted.embedSandboxByServer),
           mode,
           baseUrl,
         };
@@ -293,7 +348,7 @@ export function resetExternalSourceStore(): void {
     availableProviders: [...DEFAULT_EXTERNAL_PROVIDERS],
     slugOverrides: {},
     mediaPlaybackPrefs: {},
-    embedSandboxEnabled: false,
+    embedSandboxByServer: {},
   });
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(EXTERNAL_SOURCE_STORAGE_KEY);

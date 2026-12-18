@@ -11,6 +11,7 @@ import type {
 import {
   type EpisodeBounds,
   buildSourceSelectionKey,
+  isDirectVideoSourceKind,
   resolveJumpEpisodeNumber,
 } from './externalPlayerHelpers';
 
@@ -24,6 +25,7 @@ export interface EpisodePlayerToolbarProps {
   filteredSources: readonly ExternalVideoSource[];
   activeSourceKey: string | null;
   activeSourceKind: ExternalSourceKind | null;
+  activeServerName?: string | null;
   onSelectSourceKey: (key: string) => void;
   embedSandboxEnabled: boolean;
   onToggleEmbedSandbox: () => void;
@@ -49,6 +51,7 @@ export function EpisodePlayerToolbar({
   filteredSources,
   activeSourceKey,
   activeSourceKind,
+  activeServerName = null,
   onSelectSourceKey,
   embedSandboxEnabled,
   onToggleEmbedSandbox,
@@ -156,6 +159,7 @@ export function EpisodePlayerToolbar({
             {filteredSources.map((source) => {
               const key = buildSourceSelectionKey(source);
               const selected = key === activeSourceKey;
+              const isDirect = isDirectVideoSourceKind(source.kind);
               return (
                 <button
                   key={key}
@@ -170,6 +174,11 @@ export function EpisodePlayerToolbar({
                   )}
                 >
                   <span>{source.server}</span>
+                  {isDirect ? (
+                    <span className="rounded-md bg-jade-soft px-1.5 py-0.5 text-[10px] font-semibold text-jade">
+                      Directo
+                    </span>
+                  ) : null}
                   <span className="text-[10px] uppercase opacity-75">{source.kind}</span>
                 </button>
               );
@@ -194,7 +203,9 @@ export function EpisodePlayerToolbar({
                 ) : (
                   <Shield className="size-3.5" aria-hidden="true" />
                 )}
-                <span>Anti-popups</span>
+                <span>
+                  {activeServerName ? `Anti-popups · ${activeServerName}` : 'Anti-popups'}
+                </span>
               </button>
               {embedSandboxEnabled ? (
                 <span className="text-[11px] text-ink-muted">

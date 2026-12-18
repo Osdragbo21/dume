@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { EXTERNAL_SOURCE_TIMEOUTS, normalizeExternalBaseUrl } from '@/config/externalSourcePresets';
 import { ApiError, createAbortError, createTimeoutSignal } from '@/services/api/rateLimiter';
 import type {
+  ExternalDiagnosticsResponse,
   ExternalEpisodesResponse,
   ExternalHealthResponse,
   ExternalSearchResponse,
+  ExternalSourceKind,
   ExternalSourcesResponse,
 } from '@/types/externalSource';
 
@@ -32,6 +34,9 @@ export function parseSafeHttpUrl(rawUrl: string | null | undefined): string | nu
 const providerInfoSchema = z.object({
   id: z.string().trim().min(1),
   name: z.string().trim().min(1),
+  status: z.enum(['ok', 'degraded', 'maintenance']).optional(),
+  languages: z.array(z.enum(['SUB', 'DUB'])).optional(),
+  supportsDonghua: z.boolean().optional(),
 });
 
 const healthResponseSchema = z.object({
@@ -39,6 +44,23 @@ const healthResponseSchema = z.object({
   name: z.string().trim().min(1),
   version: z.string().trim().min(1),
   providers: z.array(providerInfoSchema),
+});
+
+const diagnosticStatusSchema = z.enum(['ok', 'blocked', 'timeout', 'maintenance', 'error']);
+
+const providerDiagnosticSchema = z.object({
+  id: z.string().trim().min(1),
+  name: z.string().trim().min(1),
+  status: diagnosticStatusSchema,
+  httpStatus: z.coerce.number().int().nonnegative().nullable().optional().default(null),
+  latencyMs: z.coerce.number().nonnegative().nullable().optional().default(null),
+  message: z.string().nullable().optional(),
+});
+
+const diagnosticsResponseSchema = z.object({
+  ok: z.boolean().optional().default(true),
+  checkedAt: z.string().optional(),
+  providers: z.array(providerDiagnosticSchema),
 });
 
 const searchItemSchema = z.object({
@@ -192,6 +214,22 @@ export async function fetchExternalHealth(
   return parsed;
 }
 
+export async function fetchExternalDiagnostics(
+  baseUrl: string,
+  signal?: AbortSignal,
+  timeoutMs: number = EXTERNAL_SOURCE_TIMEOUT_MS,
+): Promise<ExternalDiagnosticsResponse | null> {
+  try {
+    const raw = await externalSourceFetchJson(baseUrl, '/api/diagnostics', signal, timeoutMs);
+    return parseWithSchema(diagnosticsResponseSchema, raw, '/api/diagnostics');
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export async function fetchExternalSearch(
   baseUrl: string,
   query: string,
@@ -252,6 +290,10 @@ export async function fetchExternalEpisodes(
   };
 }
 
+function getSourceKindRank(kind: ExternalSourceKind): number {
+  return kind === 'hls' || kind === 'mp4' ? 0 : 1;
+}
+
 export async function fetchExternalEpisodeSources(
   baseUrl: string,
   slug: string,
@@ -285,7 +327,10 @@ export async function fetchExternalEpisodeSources(
       };
     })
     .filter((source): source is NonNullable<typeof source> => source !== null)
-    .sort((a, b) => a.priority - b.priority);
+    .sort((a, b) => {
+      const kindDiff = getSourceKindRank(a.kind) - getSourceKindRank(b.kind);
+      return kindDiff !== 0 ? kindDiff : a.priority - b.priority;
+    });
 
   return {
     slug: parsed.slug,

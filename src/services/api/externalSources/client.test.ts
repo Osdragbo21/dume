@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  fetchExternalDiagnostics,
   fetchExternalEpisodeSources,
   fetchExternalEpisodes,
   fetchExternalHealth,
@@ -82,7 +83,7 @@ describe('externalSources client', () => {
     ]);
   });
 
-  it('ordena las fuentes por priority ascendente y descarta URLs inseguras', async () => {
+  it('prioriza fuentes directas hls/mp4 por encima de embed independientemente de priority y descarta URLs inseguras', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       jsonResponse({
         slug: 'frieren',
@@ -90,11 +91,11 @@ describe('externalSources client', () => {
         provider: 'tioanime',
         sources: [
           {
-            server: 'BackupEmbed',
+            server: 'TopPriorityEmbed',
             kind: 'embed',
-            url: 'https://embed.test/2',
+            url: 'https://embed.test/1',
             language: 'SUB',
-            priority: 3,
+            priority: 1,
           },
           {
             server: 'Malicious',
@@ -104,11 +105,18 @@ describe('externalSources client', () => {
             priority: 0,
           },
           {
+            server: 'SecondaryMP4',
+            kind: 'mp4',
+            url: 'https://cdn.test/1/video.mp4',
+            language: 'SUB',
+            priority: 5,
+          },
+          {
             server: 'PrimaryHLS',
             kind: 'hls',
             url: 'https://cdn.test/1/master.m3u8',
             language: 'SUB',
-            priority: 1,
+            priority: 3,
           },
         ],
       }),
@@ -120,7 +128,84 @@ describe('externalSources client', () => {
       1,
       'tioanime',
     );
-    expect(result.sources.map((s) => s.server)).toEqual(['PrimaryHLS', 'BackupEmbed']);
+    expect(result.sources.map((s) => s.server)).toEqual([
+      'PrimaryHLS',
+      'SecondaryMP4',
+      'TopPriorityEmbed',
+    ]);
+  });
+
+  it('valida /api/health con capacidades opcionales y /api/diagnostics incluyendo maintenance y fallback 404', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ok: true,
+          name: 'dume-sources',
+          version: '1.3.0',
+          providers: [
+            {
+              id: 'tioanime',
+              name: 'TioAnime',
+              status: 'ok',
+              languages: ['SUB'],
+              supportsDonghua: true,
+            },
+            {
+              id: 'latanime',
+              name: 'LatAnime',
+              status: 'maintenance',
+              languages: ['SUB', 'DUB'],
+              supportsDonghua: false,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ok: true,
+          checkedAt: '2026-12-18T12:00:00.000Z',
+          providers: [
+            { id: 'tioanime', name: 'TioAnime', status: 'ok', httpStatus: 200, latencyMs: 120 },
+            { id: 'animeflv', name: 'AnimeFLV', status: 'blocked', httpStatus: 403, latencyMs: 85 },
+            {
+              id: 'jkanime',
+              name: 'JKAnime',
+              status: 'timeout',
+              httpStatus: null,
+              latencyMs: 9000,
+            },
+            {
+              id: 'latanime',
+              name: 'LatAnime',
+              status: 'maintenance',
+              httpStatus: 503,
+              latencyMs: 40,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ error: 'Not Found' }, 404));
+
+    const health = await fetchExternalHealth('http://localhost:4000');
+    expect(health.providers[0]).toEqual({
+      id: 'tioanime',
+      name: 'TioAnime',
+      status: 'ok',
+      languages: ['SUB'],
+      supportsDonghua: true,
+    });
+    expect(health.providers[1]?.status).toBe('maintenance');
+
+    const diagnostics = await fetchExternalDiagnostics('http://localhost:4000');
+    expect(diagnostics?.providers.map((p) => `${p.id}:${p.status}`)).toEqual([
+      'tioanime:ok',
+      'animeflv:blocked',
+      'jkanime:timeout',
+      'latanime:maintenance',
+    ]);
+
+    const fallback404 = await fetchExternalDiagnostics('http://localhost:4000');
+    expect(fallback404).toBeNull();
   });
 
   it('maneja errores 502 del proveedor, caídas de red (status 0) y timeouts con AbortSignal', async () => {

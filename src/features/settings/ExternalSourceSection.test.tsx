@@ -11,6 +11,7 @@ vi.mock('@/services/mediaService', async (importOriginal) => {
   return {
     ...actual,
     checkExternalSourceHealth: vi.fn(),
+    getExternalSourceDiagnostics: vi.fn(),
   };
 });
 
@@ -161,5 +162,87 @@ describe('ExternalSourceSection', () => {
 
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it('muestra latencia de /api/health, badges de capacidades y ejecuta /api/diagnostics solo al pulsar Probar canales con fallback 404', async () => {
+    vi.mocked(mediaService.checkExternalSourceHealth).mockResolvedValueOnce({
+      ok: true,
+      name: 'dume-sources',
+      version: '1.3.0',
+      providers: [
+        {
+          id: 'tioanime',
+          name: 'TioAnime',
+          status: 'ok',
+          languages: ['SUB'],
+          supportsDonghua: true,
+        },
+        {
+          id: 'latanime',
+          name: 'LatAnime',
+          status: 'maintenance',
+          languages: ['SUB', 'DUB'],
+          supportsDonghua: false,
+        },
+      ],
+    });
+
+    vi.mocked(mediaService.getExternalSourceDiagnostics)
+      .mockResolvedValueOnce({
+        ok: true,
+        providers: [
+          { id: 'tioanime', name: 'TioAnime', status: 'ok', httpStatus: 200, latencyMs: 142 },
+          { id: 'animeflv', name: 'AnimeFLV', status: 'blocked', httpStatus: 403, latencyMs: 65 },
+          {
+            id: 'latanime',
+            name: 'LatAnime',
+            status: 'maintenance',
+            httpStatus: 503,
+            latencyMs: 30,
+          },
+        ],
+      })
+      .mockResolvedValueOnce(null);
+
+    render(<ExternalSourceSection />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Modo Completo/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Conectado a dume-sources v1\.3\.0 · \d+ ms/)).toBeInTheDocument();
+    });
+
+    // Badges de capacidades visibles
+    expect(screen.getByText('Donghua')).toBeInTheDocument();
+    expect(screen.getByText('DUB')).toBeInTheDocument();
+    expect(screen.getByText('Mantenimiento')).toBeInTheDocument();
+
+    // Nunca consulta /api/diagnostics al montar o tras /api/health
+    expect(mediaService.getExternalSourceDiagnostics).not.toHaveBeenCalled();
+
+    // Pulsa manualmente Probar canales -> muestra tabla de diagnóstico
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Probar canales' }));
+    });
+
+    await waitFor(() => {
+      expect(mediaService.getExternalSourceDiagnostics).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('OK')).toBeInTheDocument();
+      expect(screen.getByText('Bloqueado')).toBeInTheDocument();
+      expect(screen.getByText('142 ms')).toBeInTheDocument();
+      expect(screen.getByText('403')).toBeInTheDocument();
+    });
+
+    // Segundo clic devuelve 404 (null) -> muestra aviso de fallback limpio
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Probar canales' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/aún no expone/i)).toBeInTheDocument();
+      expect(screen.getByText(/HTTP 404/i)).toBeInTheDocument();
+    });
   });
 });

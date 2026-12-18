@@ -211,24 +211,25 @@ describe('EpisodePlayerModal', () => {
     const iframe = await screen.findByTitle('Sousou no Frieren — Episodio 1');
     expect(iframe.tagName).toBe('IFRAME');
     expect(iframe).toHaveAttribute('referrerPolicy', 'no-referrer');
-    expect(iframe).not.toHaveAttribute('sandbox');
+    expect(iframe).toHaveAttribute('sandbox', EMBED_SANDBOX_POLICY);
+    expect(iframe.getAttribute('sandbox')).not.toContain('allow-popups');
+    expect(iframe.getAttribute('sandbox')).not.toContain('allow-top-navigation');
     expect(screen.getByRole('link', { name: /Abrir en nueva pestaña/i })).toHaveAttribute(
       'href',
       'https://embed.test/ep1',
     );
 
-    // Toggle Anti-popups: aplica sandbox, muestra aviso y remonta el iframe
-    const sandboxToggle = screen.getByRole('button', { name: 'Anti-popups' });
-    expect(sandboxToggle).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(sandboxToggle);
+    // Toggle Anti-popups por servidor: inicia activo, al desactivarlo remonta sin sandbox y guarda excepción solo para EmbedOne
+    const sandboxToggle = screen.getByRole('button', { name: 'Anti-popups · EmbedOne' });
     expect(sandboxToggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Si el servidor no carga, desactiva Anti-popups')).toBeInTheDocument();
+    fireEvent.click(sandboxToggle);
+    expect(sandboxToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(useExternalSourceStore.getState().embedSandboxByServer.embedone).toBe(false);
 
     const remountedIframe = screen.getByTitle('Sousou no Frieren — Episodio 1');
     expect(remountedIframe).not.toBe(iframe);
-    expect(remountedIframe).toHaveAttribute('sandbox', EMBED_SANDBOX_POLICY);
-    expect(remountedIframe.getAttribute('sandbox')).not.toContain('allow-popups');
-    expect(remountedIframe.getAttribute('sandbox')).not.toContain('allow-top-navigation');
+    expect(remountedIframe).not.toHaveAttribute('sandbox');
 
     // Cambiar a DUB carga hls.js de forma diferida y oculta Anti-popups (solo embeds)
     await act(async () => {
@@ -237,7 +238,7 @@ describe('EpisodePlayerModal', () => {
     await waitFor(() => {
       expect(hlsLoadSourceMock).toHaveBeenCalledWith('https://cdn.test/ep1-dub.m3u8');
     });
-    expect(screen.queryByRole('button', { name: 'Anti-popups' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Anti-popups/i })).not.toBeInTheDocument();
 
     // Salto compacto "Ir al ep. #" dentro del reproductor sin cerrar el modal
     const jumpInput = screen.getByLabelText('Ir al ep. #');
@@ -591,5 +592,174 @@ describe('EpisodePlayerModal', () => {
     expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']?.provider).toBe(
       'tioanime',
     );
+  });
+
+  it('prioriza hls/mp4 sobre embed, aísla sandbox por servidor y hace failover sin ciclos permitiendo reintento manual', async () => {
+    vi.mocked(mediaService.searchExternalSource).mockResolvedValue({
+      query: 'Sousou no Frieren',
+      provider: 'tioanime',
+      results: [
+        {
+          slug: 'sousou-no-frieren',
+          title: 'Sousou no Frieren',
+          type: 'TV',
+          coverUrl: null,
+          provider: 'tioanime',
+        },
+      ],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'sousou-no-frieren',
+      provider: 'tioanime',
+      episodes: [{ number: 1, url: null }],
+    });
+
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'sousou-no-frieren',
+      episode: 1,
+      provider: 'tioanime',
+      sources: [
+        {
+          server: 'EmbedOne',
+          kind: 'embed',
+          url: 'https://embed.test/one',
+          language: 'SUB',
+          priority: 1,
+        },
+        {
+          server: 'EmbedTwo',
+          kind: 'embed',
+          url: 'https://embed.test/two',
+          language: 'SUB',
+          priority: 2,
+        },
+        {
+          server: 'Mp4Direct',
+          kind: 'mp4',
+          url: 'https://cdn.test/ep1.mp4',
+          language: 'SUB',
+          priority: 9,
+        },
+      ],
+    });
+
+    renderPlayer();
+
+    // Aunque EmbedOne tiene priority 1, Mp4Direct (mp4) se selecciona primero y muestra etiqueta Directo
+    const videoEl = await screen.findByLabelText('Sousou no Frieren — Episodio 1');
+    expect(videoEl.tagName).toBe('VIDEO');
+    expect(screen.getAllByText('Directo').length).toBeGreaterThanOrEqual(1);
+
+    // Dispara error fatal en Mp4Direct -> ofrece "Probar siguiente servidor (EmbedOne)"
+    fireEvent.error(videoEl);
+    const nextServerBtn = await screen.findByRole('button', {
+      name: 'Probar siguiente servidor (EmbedOne)',
+    });
+    fireEvent.click(nextServerBtn);
+
+    // En EmbedOne desactivamos Anti-popups
+    const iframeOne = await screen.findByTitle('Sousou no Frieren — Episodio 1');
+    expect(iframeOne).toHaveAttribute('sandbox', EMBED_SANDBOX_POLICY);
+    fireEvent.click(screen.getByRole('button', { name: 'Anti-popups · EmbedOne' }));
+    expect(screen.getByTitle('Sousou no Frieren — Episodio 1')).not.toHaveAttribute('sandbox');
+
+    // Cambiar al siguiente servidor desde el acceso discreto de embed -> EmbedTwo sigue protegido
+    fireEvent.click(screen.getByRole('button', { name: 'Probar siguiente servidor (EmbedTwo)' }));
+    const iframeTwo = await screen.findByTitle('Sousou no Frieren — Episodio 1');
+    expect(iframeTwo).toHaveAttribute('sandbox', EMBED_SANDBOX_POLICY);
+
+    // Al estar todos los demás en failedSourceKeys, ya no cicla a Mp4Direct ni EmbedOne y enlaza con AnimeFLV
+    expect(screen.queryByRole('button', { name: /Probar siguiente servidor/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Probar en AnimeFLV' })).toBeInTheDocument();
+
+    // Selección manual de Mp4Direct desde la barra lo saca de failedSourceKeys y permite reintentarlo
+    fireEvent.click(screen.getByRole('button', { name: /Mp4Direct/i }));
+    const retriedVideo = await screen.findByLabelText('Sousou no Frieren — Episodio 1');
+    fireEvent.error(retriedVideo);
+    expect(
+      await screen.findByRole('button', { name: 'Probar siguiente servidor (EmbedTwo)' }),
+    ).toBeInTheDocument();
+    expect(useExternalSourceStore.getState().mediaPlaybackPrefs['ANIME:154587']).toBeUndefined();
+  });
+
+  it('evita proveedores en maintenance y prioriza supportsDonghua para obras DONGHUA', async () => {
+    useExternalSourceStore.getState().setAvailableProviders([
+      { id: 'tioanime', name: 'TioAnime', status: 'maintenance' },
+      { id: 'animeflv', name: 'AnimeFLV', status: 'ok', supportsDonghua: false },
+      { id: 'monoschinos', name: 'MonosChinos', status: 'ok', supportsDonghua: true },
+    ]);
+
+    vi.mocked(mediaService.searchExternalSource).mockResolvedValue({
+      query: 'Link Click',
+      provider: 'monoschinos',
+      results: [
+        {
+          slug: 'link-click',
+          title: 'Link Click',
+          type: 'ONA',
+          coverUrl: null,
+          provider: 'monoschinos',
+        },
+      ],
+    });
+    vi.mocked(mediaService.getExternalEpisodes).mockResolvedValue({
+      slug: 'link-click',
+      provider: 'monoschinos',
+      episodes: [{ number: 1, url: null }],
+    });
+    vi.mocked(mediaService.getExternalEpisodeSources).mockResolvedValue({
+      slug: 'link-click',
+      episode: 1,
+      provider: 'monoschinos',
+      sources: [
+        {
+          server: 'DonghuaMP4',
+          kind: 'mp4',
+          url: 'https://cdn.test/donghua.mp4',
+          language: 'SUB',
+          priority: 1,
+        },
+      ],
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const donghuaMedia: MediaItem = {
+      ...makeAnime(),
+      key: 'DONGHUA:126403',
+      anilistId: 126403,
+      category: 'DONGHUA',
+      countryOfOrigin: 'CN',
+      titles: { romaji: 'Shiguang Dailiren', english: 'Link Click', native: null },
+    };
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LazyMotion features={domMax}>
+          <EpisodePlayerModal
+            isOpen={true}
+            media={donghuaMedia}
+            seriesTitle="Link Click"
+            initialEpisode={1}
+            fallbackEpisodes={[]}
+            entry={undefined}
+            onClose={vi.fn()}
+            onMarkEpisodeWatched={vi.fn()}
+          />
+        </LazyMotion>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mediaService.searchExternalSource).toHaveBeenCalledWith(
+        'http://localhost:4000',
+        'Shiguang Dailiren',
+        'monoschinos',
+        expect.any(AbortSignal),
+        10_000,
+      );
+    });
   });
 });
